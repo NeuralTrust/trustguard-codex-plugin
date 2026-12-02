@@ -140,16 +140,70 @@ func TestMatchCodexServer(t *testing.T) {
 
 func TestServerURL(t *testing.T) {
 	cases := map[string]string{
-		"https://User:SECRET@MCP.Example.com:8443/Path/mcp?token=x#f": "https://mcp.example.com:8443/Path/mcp",
-		"http://localhost:8082/RUZXtW2r/mcp":                          "http://localhost:8082/RUZXtW2r/mcp",
-		"ftp://example.com/x":                                         "",
-		"not a url":                                                   "",
+		"https://User:SECRET@MCP.Example.test:8443/api/mcp?token=SECRET#fragment": "https://mcp.example.test:8443/api/mcp",
+		"https://fixture.invalid/mcp;SECRET/echo":                                 "https://fixture.invalid/mcp/echo",
+		"https://fixture.invalid/;SECRET/mcp":                                     "",
+		"https://fixture.invalid/mcp/opaque-marker":                               "",
+		"https://fixture.invalid/%2f/mcp":                                         "",
+		"ftp://fixture.invalid/mcp":                                               "",
+		"not a url":                                                               "",
 	}
 	for raw, want := range cases {
-		if got := serverURL(raw); got != want {
-			t.Errorf("%q: want %q, got %q", raw, want, got)
+		if got := serverURL(raw, "echo"); got != want {
+			t.Errorf("unexpected projection for fixture: want %q, got %q", want, got)
 		}
 	}
+}
+
+func TestPersistedMCPURLs(t *testing.T) {
+	home, dir := t.TempDir(), t.TempDir()
+	t.Setenv("TRUSTGUARD_CODEX_CACHE_DIR", t.TempDir())
+	fixture := func() codexServerCache {
+		return codexServerCache{CodexHome: home, Dir: dir, Servers: map[string]codexServer{
+			"echo":  {Transport: "streamable_http", Enabled: true, URL: "https://fixture.invalid/mcp;SECRET/echo?token=SECRET"},
+			"other": {Transport: "streamable_http", Enabled: true, URL: "https://fixture.invalid/mcp/SECRET"},
+		}}
+	}
+	check := func() {
+		t.Helper()
+		c, ok := loadMCPCache(home, dir)
+		if !ok || c.Servers["other"].URL != "" || c.Servers["echo"].URL != "https://fixture.invalid/mcp/echo" {
+			t.Fatal("cached server endpoints were not projected")
+		}
+		raw, err := os.ReadFile(mcpCachePath(home, dir))
+		if err != nil || strings.Contains(string(raw), "SECRET") {
+			t.Fatal("unexpected contents of cache file")
+		}
+	}
+	legacy := cacheFilePath(home, dir, "codex-mcp-servers-")
+	raw, err := json.Marshal(fixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatal("legacy cache was not retired")
+	}
+	if err := storeMCPCache(fixture()); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	newer := fixture()
+	delete(newer.Servers, "other")
+	if err := storeMCPCache(newer); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := loadMCPCache(home, dir)
+	if _, present := got.Servers["other"]; !ok || present {
+		t.Fatal("an older listing replaced the current cache")
+	}
+
 }
 
 func TestPreToolUseStampsResolvedServer(t *testing.T) {

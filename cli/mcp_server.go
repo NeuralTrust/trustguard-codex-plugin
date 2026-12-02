@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha1"
 	"encoding/hex"
-	"net/url"
 	"os"
 	"strings"
 )
@@ -128,20 +127,4 @@ func codexCallableNamespace(key string) string {
 		return namespace
 	}
 	return codexMCPPrefix + namespace
-}
-
-// serverURL is raw as scheme://host[:port]/path, lower-case scheme and host; "" for anything that is not an http(s) or
-// ws(s) URL with a host.
-func serverURL(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.Host == "" {
-		return ""
-	}
-	scheme := strings.ToLower(u.Scheme)
-	switch scheme {
-	case "http", "https", "ws", "wss":
-	default:
-		return ""
-	}
-	return (&url.URL{Scheme: scheme, Host: strings.ToLower(u.Host), Path: u.Path}).String()
 }

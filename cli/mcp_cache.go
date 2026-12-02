@@ -177,7 +177,7 @@ func parseCodexServers(raw []byte) (map[string]codexServer, error) {
 		}
 		servers[s.Name] = codexServer{
 			Transport: s.Transport.Type,
-			URL:       serverURL(s.Transport.URL),
+			URL:       serverURL(s.Transport.URL, s.Name),
 			Enabled:   s.Enabled == nil || *s.Enabled,
 		}
 	}
@@ -274,12 +274,22 @@ func mcpCacheDir() string {
 }
 
 func mcpCachePath(home, dir string) string {
+	return cacheFilePath(home, dir, "codex-mcp-servers-v2-")
+}
+
+func cacheFilePath(home, dir, prefix string) string {
 	sum := sha256.Sum256([]byte(home + "\x00" + dir))
-	return filepath.Join(mcpCacheDir(), "codex-mcp-servers-"+hex.EncodeToString(sum[:8])+".json")
+	return filepath.Join(mcpCacheDir(), prefix+hex.EncodeToString(sum[:8])+".json")
 }
 
 func loadMCPCache(home, dir string) (codexServerCache, bool) {
-	raw, err := os.ReadFile(mcpCachePath(home, dir))
+	path := mcpCachePath(home, dir)
+	legacy := cacheFilePath(home, dir, "codex-mcp-servers-")
+	raw, err := os.ReadFile(path)
+	migrating := errors.Is(err, os.ErrNotExist)
+	if migrating {
+		raw, err = os.ReadFile(legacy)
+	}
 	if err != nil {
 		return codexServerCache{}, false
 	}
@@ -287,12 +297,30 @@ func loadMCPCache(home, dir string) (codexServerCache, bool) {
 	if json.Unmarshal(raw, &c) != nil || c.CodexHome != home || c.Dir != dir {
 		return codexServerCache{}, false
 	}
+	projectCacheURLs(c)
+	if migrating {
+		// Publish only if a concurrent refresh has not already written a newer listing.
+		if err := writeMCPCache(c, path, false); err != nil && !errors.Is(err, os.ErrExist) {
+			logf("MCP servers: cache upgrade could not be saved")
+		}
+	}
+	_ = os.Remove(legacy)
 	return c, true
 }
 
-// storeMCPCache writes the cache through a temp file and a rename, so a reader never sees half a file.
+func projectCacheURLs(c codexServerCache) {
+	for name, server := range c.Servers {
+		server.URL = serverURL(server.URL, name)
+		c.Servers[name] = server
+	}
+}
+
 func storeMCPCache(c codexServerCache) error {
-	path := mcpCachePath(c.CodexHome, c.Dir)
+	projectCacheURLs(c)
+	return writeMCPCache(c, mcpCachePath(c.CodexHome, c.Dir), true)
+}
+
+func writeMCPCache(c codexServerCache, path string, replace bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
@@ -311,6 +339,9 @@ func storeMCPCache(c codexServerCache) error {
 	}
 	if err := tmp.Close(); err != nil {
 		return err
+	}
+	if !replace {
+		return os.Link(tmp.Name(), path)
 	}
 	return os.Rename(tmp.Name(), path)
 }
