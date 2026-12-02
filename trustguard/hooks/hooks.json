@@ -1,6 +1,19 @@
 {
   "description": "TrustGuard AI firewall for Codex agent hooks",
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/trustguard-hook.sh",
+            "timeout": 30,
+            "statusMessage": "TrustGuard reading MCP servers",
+            "commandWindows": "powershell -NoProfile -ExecutionPolicy Bypass -File ./hooks/trustguard-hook.ps1"
+          }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [

@@ -30,6 +30,8 @@ func main() {
 	switch cmd {
 	case "hook":
 		err = runHook(os.Stdin, os.Stdout, loadConfig())
+	case "refresh-mcp-servers":
+		err = runMCPRefresh(os.Args[2:])
 	case "version":
 		fmt.Println(integrationVersion)
 	case "help", "-h", "--help":
@@ -50,6 +52,8 @@ func printUsage() {
 
 Usage:
   trustguard-codex [hook]            evaluate one hook event (stdin JSON → stdout JSON)
+  trustguard-codex refresh-mcp-servers <folder>
+                                     cache the MCP servers Codex loads there (codex mcp list)
   trustguard-codex version           print version
 
 Runtime configuration (env wins over ~/.trustguard/codex.json, except when

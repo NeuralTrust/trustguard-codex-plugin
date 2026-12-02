@@ -40,6 +40,7 @@ def main() -> None:
     hooks = {
         "description": "TrustGuard AI firewall (installed by make install-local)",
         "hooks": {
+            "SessionStart": [entry],
             "UserPromptSubmit": [entry],
             "PreToolUse": [entry],
             "PostToolUse": [entry],

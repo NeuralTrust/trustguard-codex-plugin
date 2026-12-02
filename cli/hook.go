@@ -33,6 +33,9 @@ type hookInput struct {
 	ToolUseID    string          `json:"tool_use_id"`
 	ToolInput    json.RawMessage `json:"tool_input"`
 	ToolResponse json.RawMessage `json:"tool_response"`
+
+	// SessionStart: startup, resume, clear, compact or fork.
+	Source string `json:"source"`
 }
 
 // hookOutput is the stdout answer. Codex prefers hookSpecificOutput for
@@ -78,6 +81,14 @@ func runHook(stdin io.Reader, stdout io.Writer, cfg Config) error {
 	var in hookInput
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return fmt.Errorf("decode hook input: %w", err)
+	}
+
+	// SessionStart is not evaluated: it only refreshes the cache of the MCP servers Codex loads in this folder.
+	if in.HookEventName == "SessionStart" {
+		if cfg.APIKey != "" && cfg.eventEnabled(in.HookEventName) {
+			onSessionStart(in)
+		}
+		return json.NewEncoder(stdout).Encode(allowOutput(in))
 	}
 
 	out := decideEvent(cfg, in, hookAttributes(raw))
@@ -155,6 +166,7 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 				"arguments": decodeToolArguments(in.ToolInput),
 			},
 		}
+		stampMCPServer(base.Attributes, in)
 		return base, true
 
 	case "PostToolUse":
@@ -175,6 +187,7 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 			"result":  result,
 		}
 		stampToolName(base.Attributes, mcpCallName(in.ToolName))
+		stampMCPServer(base.Attributes, in)
 		return base, true
 	}
 	return base, false
