@@ -157,7 +157,8 @@ func listCodexServers(ctx context.Context, home, dir string) (codexServerCache, 
 }
 
 // parseCodexServers keeps each server's name, whether it is enabled, its transport and its URL cut to scheme, host, port
-// and path. Everything else list prints (headers, env, command, arguments) is dropped here, before anything is stored.
+// and path, with a marker of the listed URL when the cut one differs. Everything else list prints (headers, env,
+// command, arguments) is dropped here, before anything is stored.
 func parseCodexServers(raw []byte) (map[string]codexServer, error) {
 	var list []struct {
 		Name      string `json:"name"`
@@ -175,10 +176,12 @@ func parseCodexServers(raw []byte) (map[string]codexServer, error) {
 		if strings.TrimSpace(s.Name) == "" {
 			continue
 		}
+		cached := serverURL(s.Transport.URL, s.Name)
 		servers[s.Name] = codexServer{
 			Transport: s.Transport.Type,
-			URL:       serverURL(s.Transport.URL, s.Name),
+			URL:       cached,
 			Enabled:   s.Enabled == nil || *s.Enabled,
+			Marker:    markerFor(s.Name, s.Transport.URL, cached),
 		}
 	}
 	return servers, nil
@@ -188,6 +191,19 @@ func parseCodexServers(raw []byte) (map[string]codexServer, error) {
 // legacy managed config, and .codex/config.toml in dir and every folder above it. Enabling or disabling a plugin is a
 // config change too; a plugin's own update shows up within mcpCacheMaxAge.
 func mcpConfigStamps(home, dir string) map[string]int64 {
+	files := mcpConfigFiles(home, dir)
+	stamps := make(map[string]int64, len(files))
+	for _, f := range files {
+		if info, err := os.Stat(f); err == nil {
+			stamps[f] = info.ModTime().UnixNano()
+		} else {
+			stamps[f] = 0
+		}
+	}
+	return stamps
+}
+
+func mcpConfigFiles(home, dir string) []string {
 	files := []string{
 		filepath.Join(home, "config.toml"),
 		filepath.Join(home, "managed_config.toml"),
@@ -198,15 +214,7 @@ func mcpConfigStamps(home, dir string) map[string]int64 {
 	for d := dir; d != ""; d = parentDir(d) {
 		files = append(files, filepath.Join(d, ".codex", "config.toml"))
 	}
-	stamps := make(map[string]int64, len(files))
-	for _, f := range files {
-		if info, err := os.Stat(f); err == nil {
-			stamps[f] = info.ModTime().UnixNano()
-		} else {
-			stamps[f] = 0
-		}
-	}
-	return stamps
+	return files
 }
 
 func mcpCacheFresh(c codexServerCache) bool {

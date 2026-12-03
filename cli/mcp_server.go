@@ -16,11 +16,14 @@ type codexServer struct {
 	Transport string `json:"transport"`     // stdio, streamable_http, ...
 	URL       string `json:"url,omitempty"` // scheme://host[:port]/path
 	Enabled   bool   `json:"enabled"`
+	// Marker stands for the listed URL when URL is not it (urlMarker).
+	Marker string `json:"marker,omitempty"`
 }
 
 // stampMCPServer adds the server an MCP call goes to under attributes.tool, when the plugin can tell which configured
-// server it is: server (its config key), and server_url (scheme, host, port and path; a query string or user info can
-// hold a token) or server_transport "stdio". A stdio command line is never sent: its arguments can hold secrets.
+// server it is: server (its config key), and server_url or server_transport "stdio". The URL is the one Codex's own
+// configuration writes, as written; a URL known only from Codex's listing is cut to scheme, host, port and path (a query
+// string or user info can hold a token). A stdio command line is never sent: its arguments can hold secrets.
 func stampMCPServer(attrs map[string]any, in hookInput) {
 	if !strings.HasPrefix(in.ToolName, codexMCPPrefix) {
 		return
@@ -43,10 +46,9 @@ func stampMCPServer(attrs map[string]any, in hookInput) {
 		tool = map[string]any{}
 	}
 	tool["server"] = key
-	switch {
-	case s.URL != "":
-		tool["server_url"] = s.URL
-	case s.Transport == "stdio":
+	if u := codexServerURL(dir, key, s); u != "" {
+		tool["server_url"] = u
+	} else if s.Transport == "stdio" {
 		tool["server_transport"] = "stdio"
 	}
 	attrs["tool"] = tool
