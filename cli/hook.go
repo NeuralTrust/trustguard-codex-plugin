@@ -337,7 +337,11 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 
 	case "PreToolUse":
 		// Codex does not honour permissionDecision:"ask" yet — it fails the
-		// hook and continues — so ask collapses to allow + context.
+		// hook and continues — so a verdict that needs approval is denied
+		// rather than silently allowed.
+		if v.permission == permissionAsk {
+			v = verdict{permission: permissionDeny, userMessage: askDeniedMessage(v.userMessage)}
+		}
 		if v.permission == permissionDeny {
 			return hookOutput{
 				Decision: "block",
@@ -374,6 +378,16 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 	default:
 		return hookOutput{}
 	}
+}
+
+// askDeniedMessage explains a PreToolUse deny that stands in for an approval
+// prompt Codex cannot show.
+func askDeniedMessage(msg string) string {
+	const suffix = "Approval is required and Codex cannot ask for it yet, so TrustGuard denied this action."
+	if msg == "" || msg == askApprovalMessage {
+		return askApprovalMessage + " " + suffix
+	}
+	return msg + ". " + suffix
 }
 
 func firstNonEmpty(values ...string) string {

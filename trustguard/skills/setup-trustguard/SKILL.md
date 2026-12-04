@@ -90,8 +90,9 @@ Expected: `decision:"block"` with `permissionDecision:"deny"`.
 
 - Codex External guardrails (Prisma AIRS) is a separate, OpenAI-partner path.
   This plugin uses **local managed hooks**, same class of control as Cursor.
-- Prefer `transform_action: "deny"` in enterprise if DLP findings must stop
-  the tool call; Codex does not yet honour `permissionDecision:"ask"`.
+- Codex does not yet honour `permissionDecision:"ask"`, so on `PreToolUse` a
+  gate `ask` or a DLP `transform` with `transform_action: "ask"` denies the
+  tool call with an "approval is required" reason.
 - Attribution sends the account email (hook `user_email` or
   `~/.codex/auth.json`) as `attributes.user.email`. `consumer_id` is only sent
   when set via `TRUSTGUARD_CONSUMER_ID` or config.

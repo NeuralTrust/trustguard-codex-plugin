@@ -205,7 +205,7 @@ func TestMCPCallName(t *testing.T) {
 	}
 }
 
-func TestPreToolUseTransformAskBecomesContext(t *testing.T) {
+func TestPreToolUseTransformAskDenies(t *testing.T) {
 	srv, captured := stubGuard(t, EvaluateResponse{
 		Status: "transform",
 		Findings: []Finding{{
@@ -221,14 +221,12 @@ func TestPreToolUseTransformAskBecomesContext(t *testing.T) {
 		"tool_input":      map[string]any{"command": "echo sk-test"},
 		"session_id":      "thr_1",
 	})
-	if out.Decision == "block" {
-		t.Fatalf("ask must not deny PreToolUse, got %+v", out)
+	if out.Decision != "block" || out.HookSpecificOutput == nil || out.HookSpecificOutput.PermissionDecision != "deny" {
+		t.Fatalf("transform needing approval must deny PreToolUse on Codex, got %+v", out)
 	}
-	if out.HookSpecificOutput == nil || out.HookSpecificOutput.AdditionalContext == "" {
-		t.Fatalf("expected additionalContext warning, got %+v", out)
-	}
-	if out.HookSpecificOutput.PermissionDecision == "ask" {
-		t.Fatalf("Codex must not emit permissionDecision=ask, got %+v", out.HookSpecificOutput)
+	reason := out.HookSpecificOutput.PermissionDecisionReason
+	if !strings.Contains(reason, "TrustGuard detected sensitive data") || !strings.Contains(reason, "Approval is required") {
+		t.Fatalf("deny reason must carry the verdict and say approval is required, got %q", reason)
 	}
 	attrs := (*captured)["attributes"].(map[string]any)
 	if attrs["tool"].(map[string]any)["name"] != "Bash" {
@@ -239,7 +237,7 @@ func TestPreToolUseTransformAskBecomesContext(t *testing.T) {
 	}
 }
 
-func TestPreToolUseGateAskBecomesContext(t *testing.T) {
+func TestPreToolUseGateAskDenies(t *testing.T) {
 	srv, _ := stubGuard(t, EvaluateResponse{
 		Status: "ask",
 		Findings: []Finding{{
@@ -254,18 +252,33 @@ func TestPreToolUseGateAskBecomesContext(t *testing.T) {
 		"tool_input":      map[string]any{"command": "rm -rf /tmp/demo"},
 		"session_id":      "thr_1",
 	})
-	if out.Decision == "block" {
-		t.Fatalf("gate ask must not deny on Codex, got %+v", out)
+	if out.Decision != "block" || out.HookSpecificOutput == nil || out.HookSpecificOutput.PermissionDecision != "deny" {
+		t.Fatalf("gate ask must deny PreToolUse on Codex, got %+v", out)
 	}
-	if out.HookSpecificOutput == nil || out.HookSpecificOutput.AdditionalContext == "" {
-		t.Fatalf("expected additionalContext for gate ask, got %+v", out)
+	got := out.HookSpecificOutput.PermissionDecisionReason
+	if !strings.HasPrefix(got, askApprovalMessage) || !strings.Contains(got, "Approval is required") {
+		t.Fatalf("ask deny reason = %q, want the approval message", got)
 	}
-	got := out.HookSpecificOutput.AdditionalContext
-	if got != askApprovalMessage {
-		t.Fatalf("ask context = %q, want %q", got, askApprovalMessage)
+	if out.Reason != got {
+		t.Fatalf("decision reason %q must match permission reason %q", out.Reason, got)
 	}
 	if strings.Contains(got, "gate_ask") {
 		t.Fatalf("internal signal type must not appear in the prompt, got %q", got)
+	}
+}
+
+func TestPreToolUseTransformAllowStaysAllowed(t *testing.T) {
+	srv, _ := stubGuard(t, EvaluateResponse{Status: "transform"})
+	cfg := testConfig(srv.URL)
+	cfg.TransformAction = "allow"
+	out := invokeHook(t, cfg, map[string]any{
+		"hook_event_name": "PreToolUse",
+		"tool_name":       "Bash",
+		"tool_input":      map[string]any{"command": "echo sk-test"},
+		"session_id":      "thr_1",
+	})
+	if out.Decision == "block" || (out.HookSpecificOutput != nil && out.HookSpecificOutput.PermissionDecision != "") {
+		t.Fatalf("transform_action=allow must not deny, got %+v", out)
 	}
 }
 
