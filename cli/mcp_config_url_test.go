@@ -88,8 +88,12 @@ func TestConfiguredURLIsSentAsWrittenAndNeverCached(t *testing.T) {
 			dir := t.TempDir()
 			for _, run := range []string{"listing", "cache"} {
 				tool := toolSent(t, "gateway_work", dir)
-				if len(tool) != 2 || tool["server"] != "gateway-work" || tool["server_url"] != tc.listed {
-					t.Fatalf("%s: want the URL as the configuration writes it, got %v", run, tool)
+				want := gatewayURL
+				if name == "query and account" {
+					want = "https://fixture.invalid/mcp"
+				}
+				if len(tool) != 2 || tool["server"] != "gateway-work" || tool["server_url"] != want {
+					t.Fatalf("%s: want the configured route, got %v", run, tool)
 				}
 			}
 			if text := cacheText(t, dir); strings.Contains(text, "AbCd1234") || strings.Contains(text, "SECRET") {

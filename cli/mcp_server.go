@@ -46,7 +46,7 @@ func stampMCPServer(attrs map[string]any, in hookInput) {
 		tool = map[string]any{}
 	}
 	tool["server"] = key
-	if u := codexServerURL(dir, key, s); u != "" {
+	if u := placementURL(codexServerURL(dir, key, s)); u != "" {
 		tool["server_url"] = u
 	} else if s.Transport == "stdio" {
 		tool["server_transport"] = "stdio"
