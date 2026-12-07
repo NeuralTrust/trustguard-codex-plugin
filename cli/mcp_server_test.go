@@ -345,6 +345,7 @@ func sessionStart(t *testing.T, srvURL, dir string) {
 }
 
 func TestSessionStartWaitsForAFirstCache(t *testing.T) {
+	t.Setenv("CI", "") // SessionStart never waits under CI, which GitHub Actions sets
 	runs := fakeCodex(t, fakeListJSON, 0)
 	started := recordRefreshes(t)
 	srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
@@ -363,6 +364,7 @@ func TestSessionStartWaitsForAFirstCache(t *testing.T) {
 }
 
 func TestSessionStartWithAFreshCacheRefreshesInBackground(t *testing.T) {
+	t.Setenv("CI", "")
 	runs := fakeCodex(t, fakeListJSON, 0)
 	started := recordRefreshes(t)
 	srv, _ := stubGuard(t, EvaluateResponse{Status: "allow"})
@@ -420,5 +422,22 @@ func TestRefreshSubcommand(t *testing.T) {
 	}
 	if n := countRuns(t, runs); n != 1 {
 		t.Fatalf("a locked refresh must not run list: %d runs", n)
+	}
+}
+
+// Under CI, SessionStart never waits: with no cache, it leaves the list to a background refresh.
+func TestSessionStartUnderCIRefreshesInBackground(t *testing.T) {
+	t.Setenv("CI", "true")
+	runs := fakeCodex(t, fakeListJSON, 0)
+	started := recordRefreshes(t)
+	srv, _ := stubGuard(t, EvaluateResponse{Status: "allow"})
+	dir := t.TempDir()
+
+	sessionStart(t, srv.URL, dir)
+	if n := countRuns(t, runs); n != 0 {
+		t.Fatalf("under CI SessionStart must not run list itself: %d runs", n)
+	}
+	if len(*started) != 1 || (*started)[0] != dir {
+		t.Fatalf("want one background refresh of %s, got %v", dir, *started)
 	}
 }
