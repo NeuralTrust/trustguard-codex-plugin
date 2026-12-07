@@ -179,8 +179,12 @@ func tomlEscape(rest []byte) (r rune, size int) {
 		return 0, 0
 	}
 	n, err := strconv.ParseUint(string(rest[1:1+digits]), 16, 32)
-	if err != nil || !utf8.ValidRune(rune(n)) {
+	if err != nil || n > utf8.MaxRune {
 		return 0, 0
 	}
-	return rune(n), 1 + digits
+	r = rune(n)
+	if !utf8.ValidRune(r) {
+		return 0, 0
+	}
+	return r, 1 + digits
 }
