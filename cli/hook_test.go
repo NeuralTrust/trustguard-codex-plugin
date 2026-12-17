@@ -188,19 +188,35 @@ func TestPreToolUseStripsMCPHookPrefix(t *testing.T) {
 
 func TestMCPCallName(t *testing.T) {
 	cases := []struct {
-		in, want string
+		in, namespace, want string
 	}{
-		{"search_docs", "search_docs"},
-		{"mcp__fs__read", "read"},
-		{"mcp__4916e5d1-9114-4c57-bf38-0355f163a289__search_threads", "search_threads"},
-		{"mcp__server", "mcp__server"},
-		{"mcp__server__", "mcp__server__"},
-		{"Bash", "Bash"},
-		{"", ""},
+		// Not an MCP hook name.
+		{"search_docs", "", "search_docs"},
+		{"Bash", "", "Bash"},
+		{"", "", ""},
+		// Resolved server: exactly mcp__<server>__ is cut, the tool keeps every "__".
+		{"mcp__demo__read__notes", "mcp__demo", "read__notes"},
+		{"mcp__demo__write__notes", "mcp__demo", "write__notes"},
+		{"mcp__demo__notes", "mcp__demo", "notes"},
+		{"mcp__fs__read", "mcp__fs", "read"},
+		{"mcp__my_server__a__b", "mcp__my_server", "a__b"}, // key my-server
+		{"mcp__a__b__c", "mcp__a__b", "c"},                 // key a__b
+		{"mcp__a__b__c", "mcp__a", "b__c"},                 // key a
+		{"mcp__demo__", "mcp__demo", "mcp__demo__"},
+		// Unresolved: cut at the first "__" after mcp__.
+		{"mcp__unknown__read__notes", "", "read__notes"},
+		{"mcp__unknown__notes", "", "notes"},
+		{"mcp__4916e5d1-9114-4c57-bf38-0355f163a289__search_threads", "", "search_threads"},
+		{"mcp__demo__read__notes", "mcp__other", "read__notes"}, // a namespace the name does not start with
+		// Codex's own apps server: mcp__codex_apps__<connector>__<tool>.
+		{"mcp__codex_apps__mail__list_labels", "", "list_labels"},
+		// No tool left.
+		{"mcp__server", "", "mcp__server"},
+		{"mcp__server__", "", "mcp__server__"},
 	}
 	for _, tc := range cases {
-		if got := mcpCallName(tc.in); got != tc.want {
-			t.Errorf("mcpCallName(%q) = %q, want %q", tc.in, got, tc.want)
+		if got := mcpCallName(tc.in, tc.namespace); got != tc.want {
+			t.Errorf("mcpCallName(%q, %q) = %q, want %q", tc.in, tc.namespace, got, tc.want)
 		}
 	}
 }

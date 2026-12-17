@@ -131,9 +131,12 @@ func TestMatchCodexServer(t *testing.T) {
 		{"mcp__unknown__t", ""},             // not in the current listing
 	}
 	for _, c := range cases {
-		got, ok := matchCodexServer(c.tool, servers)
+		got, namespace, ok := matchCodexServer(c.tool, servers)
 		if (c.want == "") == ok || got != c.want {
 			t.Errorf("%s: want %q, got %q (%v)", c.tool, c.want, got, ok)
+		}
+		if ok && !strings.HasPrefix(c.tool, namespace+"__") {
+			t.Errorf("%s: namespace %q is not the name's prefix", c.tool, namespace)
 		}
 	}
 }
@@ -242,6 +245,53 @@ func TestPostToolUseStampsResolvedServer(t *testing.T) {
 	tool, _ := toolAttrs(t, captured)
 	if tool["name"] != "ask_question" || tool["server"] != "docs" || tool["server_url"] != "https://mcp.docs.example.test/mcp" {
 		t.Fatalf("want tool name and server, got %v", tool)
+	}
+}
+
+// demoListJSON lists one server whose tools have "__" in their own names.
+const demoListJSON = `[
+  {"name": "demo", "enabled": true, "transport": {"type": "streamable_http", "url": "https://demo.example.test/mcp"}}
+]`
+
+func TestToolNamesWithDoubleUnderscoreKeepTheirName(t *testing.T) {
+	fakeCodex(t, demoListJSON, 0)
+	srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+	for hook, want := range map[string]string{
+		"mcp__demo__read__notes":  "read__notes",
+		"mcp__demo__write__notes": "write__notes",
+		"mcp__demo__notes":        "notes",
+	} {
+		_ = invokeHook(t, testConfig(srv.URL), map[string]any{
+			"hook_event_name": "PreToolUse", "tool_name": hook, "cwd": t.TempDir(),
+			"tool_input": map[string]any{"q": "x"},
+		})
+		params := (*captured)["payload"].(map[string]any)["params"].(map[string]any)
+		if params["name"] != want {
+			t.Errorf("PreToolUse %s: params.name = %v, want %s", hook, params["name"], want)
+		}
+		if tool, _ := toolAttrs(t, captured); tool["server"] != "demo" {
+			t.Errorf("PreToolUse %s: want server demo, got %v", hook, tool)
+		}
+
+		_ = invokeHook(t, testConfig(srv.URL), map[string]any{
+			"hook_event_name": "PostToolUse", "tool_name": hook, "cwd": t.TempDir(),
+			"tool_response": "an answer",
+		})
+		if tool, _ := toolAttrs(t, captured); tool["name"] != want || tool["server"] != "demo" {
+			t.Errorf("PostToolUse %s: want name %s and server demo, got %v", hook, want, tool)
+		}
+	}
+}
+
+func TestUnresolvedServerKeepsToolNameAfterFirstSeparator(t *testing.T) {
+	fakeCodex(t, demoListJSON, 0)
+	srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+	_ = invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "PostToolUse", "tool_name": "mcp__unknown__read__notes", "cwd": t.TempDir(),
+		"tool_response": "an answer",
+	})
+	if tool, _ := toolAttrs(t, captured); len(tool) != 1 || tool["name"] != "read__notes" {
+		t.Fatalf("want only name read__notes, got %v", tool)
 	}
 }
 

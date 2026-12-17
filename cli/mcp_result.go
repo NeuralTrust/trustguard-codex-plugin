@@ -15,7 +15,7 @@ import (
 // content, structuredContent, isError and _meta, and the result, as it is sent, fits
 // the budget. A bare content array must also be no larger than main.
 func mcpResult(toolName string, raw json.RawMessage, budget int, main []any) (result map[string]any, ok bool) {
-	if !strings.HasPrefix(toolName, "mcp__") {
+	if !strings.HasPrefix(toolName, codexMCPPrefix) {
 		return nil, false
 	}
 	raw = json.RawMessage(bytes.TrimSpace(raw))
