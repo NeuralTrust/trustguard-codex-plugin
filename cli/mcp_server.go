@@ -8,7 +8,9 @@ import (
 )
 
 // Codex exposes MCP tool names as mcp__<server>__<tool>. Match the folded
-// server name against the current listing and accept a unique configured key.
+// server name against the current listing and accept a unique configured key;
+// the rest of the name after mcp__<server>__ is the tool's own name, which may
+// itself contain "__".
 
 // codexServer is one server of `codex mcp list --json`, cut to what the plugin may send: never its headers, env,
 // command or arguments.
@@ -20,13 +22,18 @@ type codexServer struct {
 	Marker string `json:"marker,omitempty"`
 }
 
-// stampMCPServer adds the server an MCP call goes to under attributes.tool, when the plugin can tell which configured
-// server it is: server (its config key), and server_url or server_transport "stdio". The URL is the one Codex's own
-// configuration writes, as written; a URL known only from Codex's listing is cut to scheme, host, port and path (a query
-// string or user info can hold a token). A stdio command line is never sent: its arguments can hold secrets.
-func stampMCPServer(attrs map[string]any, in hookInput) {
+// mcpServerMatch is the configured server an MCP hook tool name resolves to.
+type mcpServerMatch struct {
+	dir       string
+	key       string // config key
+	namespace string // the name the hook shows for the server, e.g. mcp__docs
+	server    codexServer
+}
+
+// resolveMCPServer is the configured server an MCP call goes to, when the plugin can tell which one it is.
+func resolveMCPServer(in hookInput) (mcpServerMatch, bool) {
 	if !strings.HasPrefix(in.ToolName, codexMCPPrefix) {
-		return
+		return mcpServerMatch{}, false
 	}
 	dir := strings.TrimSpace(in.Cwd)
 	if dir == "" {
@@ -34,21 +41,28 @@ func stampMCPServer(attrs map[string]any, in hookInput) {
 	}
 	servers, ok := codexServersFor(dir)
 	if !ok {
-		return
+		return mcpServerMatch{}, false
 	}
-	key, ok := matchCodexServer(in.ToolName, servers)
+	key, namespace, ok := matchCodexServer(in.ToolName, servers)
 	if !ok {
-		return
+		return mcpServerMatch{}, false
 	}
-	s := servers[key]
+	return mcpServerMatch{dir: dir, key: key, namespace: namespace, server: servers[key]}, true
+}
+
+// stampMCPServer adds the server an MCP call goes to under attributes.tool: server (its config key), and server_url or
+// server_transport "stdio". The URL is the one Codex's own configuration writes, as written; a URL known only from
+// Codex's listing is cut to scheme, host, port and path (a query string or user info can hold a token). A stdio
+// command line is never sent: its arguments can hold secrets.
+func stampMCPServer(attrs map[string]any, m mcpServerMatch) {
 	tool, _ := attrs["tool"].(map[string]any)
 	if tool == nil {
 		tool = map[string]any{}
 	}
-	tool["server"] = key
-	if u := placementURL(codexServerURL(dir, key, s)); u != "" {
+	tool["server"] = m.key
+	if u := placementURL(codexServerURL(m.dir, m.key, m.server)); u != "" {
 		tool["server_url"] = u
-	} else if s.Transport == "stdio" {
+	} else if m.server.Transport == "stdio" {
 		tool["server_transport"] = "stdio"
 	}
 	attrs["tool"] = tool
@@ -61,19 +75,20 @@ const (
 	codexAppsServer = "codex_apps"
 )
 
-// matchCodexServer is the one enabled server whose folded name the tool name starts with (followed by "__"); false when
-// none or more than one could have produced the name.
-func matchCodexServer(toolName string, servers map[string]codexServer) (string, bool) {
+// matchCodexServer is the one enabled server whose folded name the tool name starts with (followed by "__"), and that
+// folded name; false when none or more than one could have produced the name.
+func matchCodexServer(toolName string, servers map[string]codexServer) (key, namespace string, ok bool) {
 	var found []string
-	for namespace, keys := range codexHookNamespaces(servers) {
-		if strings.HasPrefix(toolName, namespace+"__") {
+	for ns, keys := range codexHookNamespaces(servers) {
+		if strings.HasPrefix(toolName, ns+"__") {
 			found = append(found, keys...)
+			namespace = ns
 		}
 	}
 	if len(found) != 1 {
-		return "", false
+		return "", "", false
 	}
-	return found[0], true
+	return found[0], namespace, true
 }
 
 // codexHookNamespaces maps every name a hook can show for a server to the config keys it can stand for. Codex

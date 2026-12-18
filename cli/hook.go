@@ -156,17 +156,20 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 			stampToolName(base.Attributes, in.ToolName)
 			return base, true
 		}
+		server, resolved := resolveMCPServer(in)
 		base.Protocol = "mcp"
 		base.Payload = map[string]any{
 			"jsonrpc": "2.0",
 			"id":      1,
 			"method":  "tools/call",
 			"params": map[string]any{
-				"name":      mcpCallName(in.ToolName),
+				"name":      mcpCallName(in.ToolName, server.namespace),
 				"arguments": decodeToolArguments(in.ToolInput),
 			},
 		}
-		stampMCPServer(base.Attributes, in)
+		if resolved {
+			stampMCPServer(base.Attributes, server)
+		}
 		return base, true
 
 	case "PostToolUse":
@@ -186,8 +189,11 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 			"id":      1,
 			"result":  result,
 		}
-		stampToolName(base.Attributes, mcpCallName(in.ToolName))
-		stampMCPServer(base.Attributes, in)
+		server, resolved := resolveMCPServer(in)
+		stampToolName(base.Attributes, mcpCallName(in.ToolName, server.namespace))
+		if resolved {
+			stampMCPServer(base.Attributes, server)
+		}
 		return base, true
 	}
 	return base, false
@@ -436,23 +442,39 @@ func hookAttributes(raw json.RawMessage) map[string]any {
 	return m
 }
 
-// mcpCallName is the JSON-RPC tools/call name. Hosts expose MCP tools to hooks
-// as mcp__<server>__<tool>; the MCP server (including TrustGate gateway)
-// only receives <tool>.
-func mcpCallName(hookToolName string) string {
-	const prefix = "mcp__"
-	if !strings.HasPrefix(hookToolName, prefix) {
+// mcpCallName is the JSON-RPC tools/call name. Codex shows MCP tools to hooks
+// as mcp__<server>__<tool>, where <server> is the server's folded config key and
+// <tool> the tool's own name, which may contain "__" itself; the MCP server
+// (including a TrustGate gateway) only receives <tool>.
+//
+// namespace is mcp__<server> when the server was resolved (matchCodexServer):
+// exactly that and the "__" after it are cut. Otherwise the name is cut at the
+// first "__" after mcp__: a config key folds to a single segment unless it
+// itself contains "__", while tool names with "__" are common. Codex's own
+// codex_apps server puts the connector between server and tool
+// (mcp__codex_apps__<connector>__<tool>), so there the last segment is kept.
+// A name that leaves no tool is returned unchanged.
+func mcpCallName(hookToolName, namespace string) string {
+	if !strings.HasPrefix(hookToolName, codexMCPPrefix) {
 		return hookToolName
 	}
-	rest := hookToolName[len(prefix):]
-	i := strings.LastIndex(rest, "__")
-	if i < 0 {
+	var name string
+	switch {
+	case namespace != "" && strings.HasPrefix(hookToolName, namespace+"__"):
+		name = hookToolName[len(namespace)+2:]
+	case strings.HasPrefix(hookToolName, codexMCPPrefix+codexAppsServer+"__"):
+		rest := hookToolName[len(codexMCPPrefix):]
+		name = rest[strings.LastIndex(rest, "__")+2:]
+	default:
+		rest := hookToolName[len(codexMCPPrefix):]
+		if i := strings.Index(rest, "__"); i >= 0 {
+			name = rest[i+2:]
+		}
+	}
+	if name == "" {
 		return hookToolName
 	}
-	if name := rest[i+2:]; name != "" {
-		return name
-	}
-	return hookToolName
+	return name
 }
 
 // clip cuts s to at most n bytes without splitting a UTF-8 rune.
