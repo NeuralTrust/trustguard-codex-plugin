@@ -36,7 +36,7 @@ env:
   # prepare job measured. GOTOOLCHAIN=local forbids silently switching to a
   # newer toolchain, so raising the go directive in go.mod fails the build
   # until GO_VERSION is raised with it.
-  GO_VERSION: '1.26.5'
+  GO_VERSION: '1.26.12'
   GOTOOLCHAIN: local
 
 jobs:
