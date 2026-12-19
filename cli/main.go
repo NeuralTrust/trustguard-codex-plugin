@@ -8,9 +8,11 @@
 //	hook     read one hook event from stdin, evaluate it, answer on stdout (default)
 //	version  print the integration version
 //
-// The binary talks exclusively to the data plane (/v1/evaluate) with a
-// collector API key; guards, detectors and policies are configured by an
-// admin in the NeuralTrust app.
+// The binary talks to the data plane (/v1/evaluate) with a collector API key,
+// or, where the TrustSensor endpoint agent serves this hook, through the
+// agent's local broker, which authenticates the device and needs no key.
+// Guards, detectors and policies are configured by an admin in the
+// NeuralTrust app.
 package main
 
 import (
@@ -57,11 +59,13 @@ Usage:
   trustguard-codex version           print version
 
 Runtime configuration (env wins over ~/.trustguard/codex.json, except when
-MDM managed mode locks api_key/data_url/fail_mode):
+MDM managed mode locks api_key/data_url/fail_mode/broker):
   TRUSTGUARD_DATA_URL      data-plane base URL   (default http://localhost:8081)
   TRUSTGUARD_API_KEY       org Codex collector API key (tgk_…)
   TRUSTGUARD_FAIL_MODE     open|closed on guard errors (default open)
   TRUSTGUARD_TIMEOUT_MS    evaluate timeout in ms      (default 5000)
+  TRUSTGUARD_BROKER        auto|off: evaluate through the TrustSensor agent's
+                           broker where it serves Codex (default auto)
   TRUSTGUARD_CODEX_CONFIG  alternative config file path
 `)
 }

@@ -42,10 +42,17 @@ type Config struct {
 	ConsumerID string `json:"consumer_id"`
 	// Events disables individual hook events, e.g. {"PostToolUse": false}.
 	Events map[string]bool `json:"events"`
+	// Broker is "auto" (default): when the TrustSensor endpoint agent serves
+	// this hook on the device, evaluate through its local broker, which
+	// authenticates the device and the person and needs no api_key. "off"
+	// always evaluates with api_key.
+	Broker string `json:"broker"`
+	// BrokerEndpoint replaces the broker's socket (or pipe) path; for tests.
+	BrokerEndpoint string `json:"broker_endpoint"`
 
-	// managed is set when the MDM system file shipped an org API key. Locked
-	// fields then refuse user-file and env overrides so a developer cannot
-	// disable or redirect the org firewall.
+	// managed is set when the MDM system file shipped an org API key or a
+	// broker setting. Locked fields then refuse user-file and env overrides so
+	// a developer cannot disable or redirect the org firewall.
 	managed bool
 }
 
@@ -89,16 +96,16 @@ func systemConfigPath() string {
 
 // loadConfig layers configuration for two deployment modes:
 //
-//   - Managed (enterprise): the MDM system file carries an api_key. That key,
-//     its data_url and fail_mode are locked — user file and env cannot replace
-//     them. Soft prefs (timeout, transform_action, events, consumer_id) still
-//     layer normally.
+//   - Managed (enterprise): the MDM system file carries an api_key or a
+//     broker setting. The key, its data_url, fail_mode and the broker settings
+//     are locked — user file and env cannot replace them. Soft prefs (timeout,
+//     transform_action, events, consumer_id) still layer normally.
 //   - Local / BYO: no managed key. User file then env win, as before.
 func loadConfig() Config {
 	cfg := Config{}
 	if raw, err := os.ReadFile(systemConfigPath()); err == nil {
 		_ = json.Unmarshal(raw, &cfg)
-		if strings.TrimSpace(cfg.APIKey) != "" {
+		if strings.TrimSpace(cfg.APIKey) != "" || strings.TrimSpace(cfg.Broker) != "" {
 			cfg.managed = true
 		}
 	}
@@ -124,6 +131,12 @@ func applyOverlay(cfg *Config, overlay Config) {
 	}
 	if overlay.FailMode != "" && !cfg.managed {
 		cfg.FailMode = overlay.FailMode
+	}
+	if overlay.Broker != "" && !cfg.managed {
+		cfg.Broker = overlay.Broker
+	}
+	if overlay.BrokerEndpoint != "" && !cfg.managed {
+		cfg.BrokerEndpoint = overlay.BrokerEndpoint
 	}
 	if overlay.TransformAction != "" {
 		cfg.TransformAction = overlay.TransformAction
@@ -155,6 +168,12 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("TRUSTGUARD_FAIL_MODE"); v != "" && !cfg.managed {
 		cfg.FailMode = v
 	}
+	if v := os.Getenv("TRUSTGUARD_BROKER"); v != "" && !cfg.managed {
+		cfg.Broker = v
+	}
+	if v := os.Getenv("TRUSTGUARD_BROKER_ENDPOINT"); v != "" && !cfg.managed {
+		cfg.BrokerEndpoint = v
+	}
 	if v := os.Getenv("TRUSTGUARD_TRANSFORM_ACTION"); v != "" {
 		cfg.TransformAction = v
 	}
@@ -175,6 +194,9 @@ func (c *Config) applyDefaults() {
 	if c.FailMode != "closed" {
 		c.FailMode = defaultFailMode
 	}
+	if c.Broker != "off" {
+		c.Broker = "auto"
+	}
 	switch c.TransformAction {
 	case "ask", "deny", "allow":
 	default:
@@ -186,6 +208,18 @@ func (c *Config) applyDefaults() {
 	if c.MaxContentBytes <= 0 {
 		c.MaxContentBytes = defaultMaxContentBytes
 	}
+}
+
+// brokerEndpoint is where to look for the TrustSensor broker; empty when it
+// is off.
+func (c *Config) brokerEndpoint() string {
+	if c.Broker == "off" {
+		return ""
+	}
+	if c.BrokerEndpoint != "" {
+		return c.BrokerEndpoint
+	}
+	return defaultBrokerEndpoint()
 }
 
 func (c *Config) timeout() time.Duration {

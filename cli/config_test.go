@@ -69,3 +69,40 @@ func unsignedJWT(payload string) string {
 	body := base64.RawURLEncoding.EncodeToString([]byte(payload))
 	return header + "." + body + ".x"
 }
+
+func TestManagedBrokerSettingLocksIt(t *testing.T) {
+	dir := t.TempDir()
+	system := filepath.Join(dir, "system.json")
+	user := filepath.Join(dir, "user.json")
+	if err := os.WriteFile(system, []byte(`{"broker":"auto","fail_mode":"closed"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(user, []byte(`{"broker":"off","broker_endpoint":"/tmp/user.sock"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TRUSTGUARD_CODEX_SYSTEM_CONFIG", system)
+	t.Setenv("TRUSTGUARD_CODEX_CONFIG", user)
+	t.Setenv("TRUSTGUARD_BROKER", "off")
+	t.Setenv("TRUSTGUARD_FAIL_MODE", "open")
+
+	cfg := loadConfig()
+	if !cfg.managed || cfg.Broker != "auto" || cfg.BrokerEndpoint != "" || cfg.FailMode != "closed" {
+		t.Fatalf("a managed broker setting must lock the broker and fail mode: %+v", cfg)
+	}
+	if cfg.brokerEndpoint() != defaultBrokerEndpoint() {
+		t.Fatalf("want the agent's endpoint, got %q", cfg.brokerEndpoint())
+	}
+}
+
+func TestBrokerDefaultsToAutoAndEnvTurnsItOff(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TRUSTGUARD_CODEX_SYSTEM_CONFIG", filepath.Join(dir, "missing-system.json"))
+	t.Setenv("TRUSTGUARD_CODEX_CONFIG", filepath.Join(dir, "missing-user.json"))
+	if cfg := loadConfig(); cfg.Broker != "auto" || cfg.brokerEndpoint() != defaultBrokerEndpoint() {
+		t.Fatalf("want broker auto by default, got %+v", cfg)
+	}
+	t.Setenv("TRUSTGUARD_BROKER", "off")
+	if cfg := loadConfig(); cfg.brokerEndpoint() != "" {
+		t.Fatalf("TRUSTGUARD_BROKER=off must turn the broker off, got %+v", cfg)
+	}
+}

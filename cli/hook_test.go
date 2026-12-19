@@ -6,12 +6,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func testConfig(url string) Config {
-	cfg := Config{DataURL: url, APIKey: "tgk_test", ConsumerID: "codex:test"}
+	cfg := Config{DataURL: url, APIKey: "tgk_test", ConsumerID: "codex:test", Broker: "off"}
 	cfg.applyDefaults()
 	return cfg
 }
@@ -353,7 +354,8 @@ func TestPostToolUseGateAskDoesNotBlock(t *testing.T) {
 }
 
 func TestMissingAPIKeyAllows(t *testing.T) {
-	cfg := Config{}
+	// No key and no TrustSensor broker on the device.
+	cfg := Config{BrokerEndpoint: filepath.Join(t.TempDir(), "broker.sock")}
 	cfg.applyDefaults()
 	out := invokeHook(t, cfg, map[string]any{
 		"hook_event_name": "UserPromptSubmit",

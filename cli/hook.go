@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -99,10 +100,6 @@ func runHook(stdin io.Reader, stdout io.Writer, cfg Config) error {
 }
 
 func decideEvent(cfg Config, in hookInput, hookAttrs map[string]any) hookOutput {
-	if cfg.APIKey == "" {
-		logf("TRUSTGUARD_API_KEY missing; allowing %s without evaluation", in.HookEventName)
-		return allowOutput(in)
-	}
 	if !cfg.eventEnabled(in.HookEventName) {
 		return allowOutput(in)
 	}
@@ -115,6 +112,10 @@ func decideEvent(cfg Config, in hookInput, hookAttrs map[string]any) hookOutput 
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.timeout())
 	defer cancel()
 	res, err := newGuardClient(cfg).Evaluate(ctx, req)
+	if errors.Is(err, errNoKey) {
+		logf("TRUSTGUARD_API_KEY missing and no TrustSensor broker; allowing %s without evaluation", in.HookEventName)
+		return allowOutput(in)
+	}
 	if err != nil {
 		return failModeOutput(cfg, in, err)
 	}
