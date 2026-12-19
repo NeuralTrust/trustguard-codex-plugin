@@ -18,10 +18,15 @@ Look for the managed config file:
 - Linux: `/etc/trustguard/codex.json`
 - Windows: `%ProgramData%\TrustGuard\codex.json`
 
-If it exists and contains an `api_key`, setup is already done by IT. Tell the
-user their org firewall is managed — they cannot (and should not) override
-`api_key`, `data_url` or `fail_mode`. Skip to step 3 (verify). Soft prefs such
-as `transform_action` or `timeout_ms` can still live in `~/.trustguard/codex.json`.
+If it exists and contains an `api_key` or a `broker` setting, setup is already
+done by IT. Tell the user their org firewall is managed — they cannot (and
+should not) override `api_key`, `data_url`, `fail_mode` or `broker`. Skip to
+step 3 (verify). Soft prefs such as `transform_action` or `timeout_ms` can
+still live in `~/.trustguard/codex.json`.
+
+Where the TrustSensor endpoint agent runs (`/var/run/trustsensor/broker.sock`
+on macOS, `/run/trustsensor/broker.sock` on Linux), the hook evaluates through
+it and needs no key: ask IT before adding one.
 
 Also check whether IT deployed managed hooks via Codex `requirements.toml`
 (`allow_managed_hooks_only`, `managed_dir`). If so, `/hooks` in the CLI should
