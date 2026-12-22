@@ -131,6 +131,16 @@ make install-local  # plugin + ~/.codex/hooks.json
 make dist VERSION=0.1.0
 ```
 
+## Branching strategy
+
+Start each change from `main` and open your pull request against `main`.
+Do not branch from `dev` or target it with a pull request.
+
+After an eligible merge to `main`, the [Dev release workflow](.github/workflows/dev-release.yml)
+publishes a prerelease and moves `dev` to the verified build's commit.
+Use `dev` to test the build. The next update can discard changes made only
+on that branch.
+
 ## Releasing the binary
 
 `main` requires a pull request, so the **Release** workflow never writes to it.
@@ -142,9 +152,12 @@ picks one of two actions:
 | Pinned version is already tagged | **prepare** — bump the patch, build, pin the new checksums and push the `release/vX.Y.Z` branch |
 | Pinned version has no tag | **publish** — rebuild, verify the pins still match, tag and publish the GitHub Release |
 
-Shipping is therefore: merge your work, open the release pull request from the
-link the run summary leaves (Actions cannot open it — the org forbids that —
-but an already-open one keeps refreshing itself), then approve and merge it.
+GitHub Actions cannot open pull requests in this organization. To ship a
+stable release, use the link in the **Release** run summary to open a
+separate PR from `release/vX.Y.Z` into `main`. If one is already open, the
+workflow refreshes it automatically. Review any changes since your Dev test,
+then merge the release PR after approval to publish the stable build.
+
 Bump the minor or major by hand in `plugin.json` and the workflow pins that
 version instead of a patch.
 
