@@ -125,7 +125,7 @@ arguments, so a `transform` verdict follows `transform_action`
 
 ```bash
 make build          # ./bin/trustguard-codex
-make test           # go test -race ./cli/ + bootstrap tests
+make test           # go test -race ./cli/ + bootstrap and release tests
 make test-codex     # installs the plugin in the Codex on the PATH
 make install-local  # plugin + ~/.codex/hooks.json
 make dist VERSION=0.1.0
@@ -154,6 +154,46 @@ the bootstraps verify. That reproducibility relies on the exact `GO_VERSION`
 pinned in the workflow; raise it together with the `go` directive in `go.mod`.
 
 Manual run: **Actions → Release → Run workflow**.
+
+## Signed Dev builds
+
+The [Dev release workflow](.github/workflows/dev-release.yml) tests eligible
+pushes to `main` and publishes `vX.Y.Z-dev.N` prereleases. It skips stable
+release merges and pushes that change only Markdown, docs or GitHub config.
+For another build, run **Actions → Dev release → Run workflow** on `main`.
+If a stable release is waiting for its tag, finish that release first.
+
+Each candidate commit contains the version and bootstrap pins for its six
+binaries. The workflow signs `SHA256SUMS`, publishes the prerelease with
+Latest disabled and checks the uploaded files before moving `dev`. The
+stable workflow ignores Dev tags. Use the tag pointing at the current
+`dev` commit to select a build. Sorting releases by date can pick a build
+that failed verification or lost a race with a newer push.
+
+Download the assets into a clean directory. With a trusted copy of
+[the Dev public key](docs/dev-signing.pub) pinned independently, run
+
+```sh
+openssl dgst -sha256 -verify /path/to/dev-signing.pub -signature SHA256SUMS.sig SHA256SUMS &&
+  shasum -a 256 -c SHA256SUMS
+```
+
+Check the version and commit in the verified `*_build.json` against the
+selected tag and `dev` commit. The `source` field identifies the original
+`main` commit. The optional `*_darwin-hooks.json` runs the managed binary at
+`/Library/Application Support/TrustGuard/bin/trustguard-codex`. Avoid
+registering the same hooks through both system and plugin settings.
+
+Maintainers should restrict the `dev-release` environment to the `main`
+branch and store the matching PEM private key as `DEV_SIGNING_KEY` there.
+To rotate keys, pause the workflow, distribute the replacement public key
+to consumers, update the checked-in public key and environment secret,
+then resume with a manual build. Retain the previous public key for rollback.
+
+If an upload fails, keep the previous verified build selected and rerun
+from current `main`. A pushed tag reserves its number even if publication
+failed. To pause updates, disable **Dev release** and pin consumers to a
+previously verified tag and commit. No stable release is needed for rollback.
 
 ## Verify
 

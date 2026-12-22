@@ -1,0 +1,137 @@
+name: Dev release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-release-main
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.26.5'
+  GOTOOLCHAIN: local
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Choose the next Dev version
+        id: plan
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "::notice::main has advanced"
+            exit 0
+          fi
+          version="$(python3 scripts/dev-release.py plan "$GITHUB_EVENT_NAME")"
+          if [ -z "$version" ]; then
+            echo "::notice::Skipping a stable release"
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        if: steps.plan.outputs.version
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Test the candidate in Codex
+        if: steps.plan.outputs.version
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release.py set-version "$VERSION"
+          make lint test
+          npm install --global --ignore-scripts @openai/codex@0.179.0
+          make test-codex
+
+  publish:
+    needs: test
+    if: needs.test.outputs.version && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: dev-release
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Build and pin the candidate
+        run: |
+          set -euo pipefail
+          python3 scripts/release.py set-version "$VERSION"
+          scripts/build-dist.sh "$VERSION"
+          python3 scripts/release.py pin "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- trustguard/.codex-plugin/plugin.json cli/main.go \
+            trustguard/hooks/trustguard-hook.sh trustguard/hooks/trustguard-hook.ps1
+          git commit -m "chore(dev): $VERSION" -m "Dev build of $GITHUB_SHA."
+          python3 scripts/dev-release.py package
+          python3 scripts/release.py verify "$VERSION"
+          (cd dist && sha256sum --check SHA256SUMS)
+
+      - name: Sign and verify the checksums
+        env:
+          DEV_SIGNING_KEY: ${{ secrets.DEV_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          : "${DEV_SIGNING_KEY:?Missing dev-release signing key}"
+          openssl dgst -sha256 -sign /dev/stdin -out dist/SHA256SUMS.sig dist/SHA256SUMS <<< "$DEV_SIGNING_KEY"
+          openssl dgst -sha256 -verify docs/dev-signing.pub -signature dist/SHA256SUMS.sig dist/SHA256SUMS
+
+      - name: Publish the prerelease and advance dev
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          main="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          if [ "$main" != "$GITHUB_SHA" ]; then
+            echo "::notice::main advanced while building"
+            exit 0
+          fi
+          tag="v$VERSION"
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          gh release create "$tag" dist/* --verify-tag --prerelease --latest=false \
+            --title "trustguard-codex $VERSION" \
+            --notes "Dev build of $GITHUB_SHA. Verify SHA256SUMS.sig before using SHA256SUMS."
+
+          # Only point the pilot at a complete release. The previous dev commit
+          # stays selected if any asset is missing or fails verification.
+          gh release download "$tag" --dir "$RUNNER_TEMP/candidate"
+          (
+            cd "$RUNNER_TEMP/candidate"
+            cmp SHA256SUMS "$GITHUB_WORKSPACE/dist/SHA256SUMS"
+            cmp SHA256SUMS.sig "$GITHUB_WORKSPACE/dist/SHA256SUMS.sig"
+            sha256sum --check SHA256SUMS
+          )
+          main="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"
+          if [ "$main" = "$GITHUB_SHA" ]; then
+            git push --force-with-lease origin HEAD:refs/heads/dev
+          else
+            echo "::notice::main advanced during publication, leaving dev unchanged"
+          fi

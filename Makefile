@@ -13,6 +13,7 @@ dist: ## Cross-compile every release binary into ./dist/ (VERSION=X.Y.Z)
 test: ## Run the test suite
 	go test -race ./cli/
 	sh tests/bootstrap-hook.sh
+	sh tests/dev-release.sh
 
 test-codex: ## Install the plugin in the real Codex CLI and check that its hook runs
 	sh tests/codex-plugin-install.sh
