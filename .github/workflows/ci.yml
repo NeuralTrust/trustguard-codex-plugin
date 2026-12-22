@@ -28,6 +28,11 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Install the plugin in Codex
+        run: |
+          npm install --global --ignore-scripts @openai/codex@0.179.0
+          make test-codex
+
       - name: Bootstrap script syntax
         run: |
           sh -n trustguard/hooks/trustguard-hook.sh

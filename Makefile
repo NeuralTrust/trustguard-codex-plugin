@@ -1,4 +1,4 @@
-.PHONY: build dist test lint install-local uninstall-local release-plan
+.PHONY: build dist test test-codex lint install-local uninstall-local release-plan
 
 LOCAL_PLUGIN_DIR ?= $(HOME)/.codex/plugins/trustguard
 VERSION ?= dev
@@ -13,6 +13,9 @@ dist: ## Cross-compile every release binary into ./dist/ (VERSION=X.Y.Z)
 test: ## Run the test suite
 	go test -race ./cli/
 	sh tests/bootstrap-hook.sh
+
+test-codex: ## Install the plugin in the real Codex CLI and check that its hook runs
+	sh tests/codex-plugin-install.sh
 
 lint: ## Vet the sources
 	go vet ./cli/

@@ -20,6 +20,10 @@ make build
 make install-local   # copies plugin + wires ~/.codex/hooks.json with absolute paths
 ```
 
+The hooks also run from any working directory when you publish the
+`trustguard/` folder in your own Codex marketplace and install it with
+`codex plugin add`.
+
 Then in Codex run `/hooks`, trust the TrustGuard definitions, and write
 `~/.trustguard/codex.json`:
 
@@ -41,9 +45,13 @@ Then in Codex run `/hooks`, trust the TrustGuard definitions, and write
    - Windows: `%ProgramData%\TrustGuard\codex.json`
 3. Enforce hooks via Codex `requirements.toml` (see
    [`docs/enterprise-requirements.toml`](./docs/enterprise-requirements.toml)):
+   - `allow_managed_hooks_only = true`, above the first table
    - `[features] hooks = true`
-   - `allow_managed_hooks_only = true`
-   - `managed_dir` pointing at the installed bootstrap scripts
+   - `managed_dir` and one `command` per event pointing at the installed
+     bootstrap scripts, with quotes around a path that has spaces
+   - `onFailure = "block"` (Codex 0.173.0 and later): a hook that does not
+     finish stops the prompt or tool call. Remove it if developers must keep
+     working when the hook cannot run
 
 Developers cannot disable managed hooks from `/hooks`.
 
@@ -83,6 +91,28 @@ present, else the ChatGPT email in `~/.codex/auth.json` (`tokens.id_token` /
 `email` claim). `consumer_id` is only sent when set via
 `TRUSTGUARD_CONSUMER_ID` or `consumer_id` in config; otherwise it is omitted.
 
+`attributes.model` is the session's model as TrustGuard compares it with a
+Control's **Model** scope: `name`, plus `provider: "openai"` for OpenAI model
+names. Codex does not tell hooks the provider, so any other name is sent
+without one.
+
+### When a masking rule matches
+
+Codex cannot replace a prompt, and this plugin does not rewrite tool
+arguments, so a `transform` verdict follows `transform_action`
+(`TRUSTGUARD_TRANSFORM_ACTION`):
+
+| `transform_action` | Prompt or tool call | Tool result |
+|---|---|---|
+| `deny` (default) | Blocked | Withheld |
+| `ask` | Continues with a warning | Withheld |
+| `allow` | Continues with a warning | Reaches the model |
+
+> **Behaviour changes for existing installations:** `transform_action` used to
+> default to `ask`. An installation that does not set it now blocks prompts and
+> tool calls that match a masking rule; set `"transform_action": "ask"` to keep
+> the warning. Controls limited to an OpenAI model now apply to Codex.
+
 ## Repository layout
 
 | Path | Role |
@@ -95,7 +125,8 @@ present, else the ChatGPT email in `~/.codex/auth.json` (`tokens.id_token` /
 
 ```bash
 make build          # ./bin/trustguard-codex
-make test           # go test -race ./cli/
+make test           # go test -race ./cli/ + bootstrap tests
+make test-codex     # installs the plugin in the Codex on the PATH
 make install-local  # plugin + ~/.codex/hooks.json
 make dist VERSION=0.1.0
 ```
