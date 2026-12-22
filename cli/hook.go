@@ -135,6 +135,7 @@ func buildEvaluateRequest(cfg Config, in hookInput, hookAttrs map[string]any) (E
 		},
 	}
 	stampUserEmail(base.Attributes, accountEmail(in))
+	stampModel(base.Attributes, in.Model)
 
 	switch in.HookEventName {
 	case "UserPromptSubmit":
@@ -253,10 +254,10 @@ func applyVerdict(cfg Config, res *EvaluateResponse) verdict {
 		if reason != "" {
 			msg = "TrustGuard detected sensitive data: " + reason
 		}
-		permission := permissionAsk
+		permission := permissionDeny
 		switch cfg.TransformAction {
-		case "deny":
-			permission = permissionDeny
+		case "ask":
+			permission = permissionAsk
 		case "allow":
 			permission = permissionAllow
 		}
