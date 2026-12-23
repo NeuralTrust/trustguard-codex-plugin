@@ -21,8 +21,8 @@ Look for the managed config file:
 If it exists and contains an `api_key` or a `broker` setting, setup is already
 done by IT. Tell the user their org firewall is managed — they cannot (and
 should not) override `api_key`, `data_url`, `fail_mode` or `broker`. Skip to
-step 3 (verify). Soft prefs such as `transform_action` or `timeout_ms` can
-still live in `~/.trustguard/codex.json`.
+step 3 (verify). Soft prefs such as `timeout_ms` can
+live in `~/.trustguard/codex.json`.
 
 Where the TrustSensor endpoint agent runs (`/var/run/trustsensor/broker.sock`
 on macOS, `/run/trustsensor/broker.sock` on Linux), the hook evaluates through
@@ -95,9 +95,9 @@ Expected: `decision:"block"` with `permissionDecision:"deny"`.
 
 - Codex External guardrails (Prisma AIRS) is a separate, OpenAI-partner path.
   This plugin uses **local managed hooks**, same class of control as Cursor.
-- When a masking rule matches, the prompt or tool call is blocked and a tool
-  result is withheld. `transform_action: "ask"` lets prompts and tool calls
-  continue with a warning instead, and `"allow"` lets everything continue.
+- When a masking rule matches, the prompt and shell commands are blocked, MCP
+  and file tool calls run with the masked input, and a tool result is
+  withheld. `transform_action` is accepted and ignored.
 - Attribution sends the account email (hook `user_email` or
   `~/.codex/auth.json`) as `attributes.user.email`. `consumer_id` is only sent
   when set via `TRUSTGUARD_CONSUMER_ID` or config.

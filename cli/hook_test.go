@@ -222,40 +222,6 @@ func TestMCPCallName(t *testing.T) {
 	}
 }
 
-func TestPreToolUseTransformAskBecomesContext(t *testing.T) {
-	srv, captured := stubGuard(t, EvaluateResponse{
-		Status: "transform",
-		Findings: []Finding{{
-			Source: FindingSource{Kind: "detector", DetectorName: "dlp"},
-			Signal: &FindingSignal{Type: "secret", Confidence: 0.9},
-		}},
-	})
-	cfg := testConfig(srv.URL)
-	cfg.TransformAction = "ask"
-	out := invokeHook(t, cfg, map[string]any{
-		"hook_event_name": "PreToolUse",
-		"tool_name":       "Bash",
-		"tool_input":      map[string]any{"command": "echo sk-test"},
-		"session_id":      "thr_1",
-	})
-	if out.Decision == "block" {
-		t.Fatalf("ask must not deny PreToolUse, got %+v", out)
-	}
-	if out.HookSpecificOutput == nil || out.HookSpecificOutput.AdditionalContext == "" {
-		t.Fatalf("expected additionalContext warning, got %+v", out)
-	}
-	if out.HookSpecificOutput.PermissionDecision == "ask" {
-		t.Fatalf("Codex must not emit permissionDecision=ask, got %+v", out.HookSpecificOutput)
-	}
-	attrs := (*captured)["attributes"].(map[string]any)
-	if attrs["tool"].(map[string]any)["name"] != "Bash" {
-		t.Fatalf("expected attributes.tool.name=Bash, got %v", attrs)
-	}
-	if attrs["source"].(map[string]any)["application"] != "codex-plugin" {
-		t.Fatalf("expected source.application=codex-plugin, got %v", attrs)
-	}
-}
-
 func TestPreToolUseGateAskBecomesContext(t *testing.T) {
 	srv, _ := stubGuard(t, EvaluateResponse{
 		Status: "ask",
@@ -283,21 +249,6 @@ func TestPreToolUseGateAskBecomesContext(t *testing.T) {
 	}
 	if strings.Contains(got, "gate_ask") {
 		t.Fatalf("internal signal type must not appear in the prompt, got %q", got)
-	}
-}
-
-func TestPreToolUseTransformDenyBlocks(t *testing.T) {
-	srv, _ := stubGuard(t, EvaluateResponse{Status: "transform"})
-	cfg := testConfig(srv.URL)
-	cfg.TransformAction = "deny"
-	out := invokeHook(t, cfg, map[string]any{
-		"hook_event_name": "PreToolUse",
-		"tool_name":       "Bash",
-		"tool_input":      map[string]any{"command": "echo sk-test"},
-		"session_id":      "thr_1",
-	})
-	if out.Decision != "block" {
-		t.Fatalf("expected deny, got %+v", out)
 	}
 }
 
