@@ -103,10 +103,10 @@ A `transform` verdict carries the masked content, and the original is never forw
 | Surface | Result |
 |---|---|
 | Prompt | Blocked (Codex cannot rewrite a prompt) |
-| Tool call | The masked arguments replace the originals (`updatedInput`); blocked if TrustGuard returns no usable masked content |
+| Tool call | MCP and file tools: masked input applied (`updatedInput`); shell commands: denied. Denied too if TrustGuard returns no usable masked content |
 | Tool result | Withheld and flagged as untrusted (Codex cannot replace a result with masked text) |
 
-`transform_action` (`TRUSTGUARD_TRANSFORM_ACTION`) is still accepted in config but no longer changes what happens to a mask.
+`transform_action` (`TRUSTGUARD_TRANSFORM_ACTION`) is accepted in config and ignored: a mask is applied where Codex supports it and denied otherwise.
 
 ## Repository layout
 

@@ -356,8 +356,6 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 		return out
 
 	case "PreToolUse":
-		// Codex does not honour permissionDecision:"ask" yet — it fails the
-		// hook and continues — so ask collapses to allow + context.
 		if v.permission == permissionDeny && v.fromTransform {
 			if input, ok := maskedToolInput(in, v.masked); ok {
 				return hookOutput{
@@ -422,21 +420,27 @@ func postToolUntrusted(v verdict) bool {
 }
 
 // maskedToolInput converts transformed_payload back to the tool's input shape:
-// the masked command for shell tools, the masked arguments for MCP tools.
+// the masked patch for apply_patch, the masked arguments for MCP tools.
+// Bash is never rewritten: mask tokens are shell globs, so it is denied.
 func maskedToolInput(in hookInput, masked map[string]any) (map[string]any, bool) {
+	if in.ToolName == "Bash" {
+		return nil, false
+	}
 	if shellCommand(in) != "" {
 		cmd, _ := masked["input"].(string)
 		if strings.TrimSpace(cmd) == "" {
 			return nil, false
 		}
 		input := map[string]any{}
-		_ = json.Unmarshal(in.ToolInput, &input)
+		if json.Unmarshal(in.ToolInput, &input) != nil || input == nil {
+			return nil, false
+		}
 		input["command"] = cmd
 		return input, true
 	}
 	params, _ := masked["params"].(map[string]any)
 	args, ok := params["arguments"].(map[string]any)
-	return args, ok
+	return args, ok && len(args) > 0
 }
 
 func stampUserEmail(attrs map[string]any, email string) {

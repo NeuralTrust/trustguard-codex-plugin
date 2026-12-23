@@ -21,7 +21,7 @@ func TestMaskOnPromptDenies(t *testing.T) {
 	}
 }
 
-func TestMaskOnShellToolCallAppliesMaskedCommand(t *testing.T) {
+func TestMaskOnShellToolCallIsDenied(t *testing.T) {
 	srv, _ := stubGuard(t, maskedBash())
 	for _, action := range []string{"", "ask", "allow", "deny"} {
 		cfg := testConfig(srv.URL)
@@ -31,14 +31,23 @@ func TestMaskOnShellToolCallAppliesMaskedCommand(t *testing.T) {
 			"tool_name":       "Bash",
 			"tool_input":      map[string]any{"command": "echo sk-test", "timeout": 5},
 		})
-		h := out.HookSpecificOutput
-		if out.Decision == "block" || h == nil || h.PermissionDecision != "allow" {
-			t.Fatalf("transform_action=%q: expected allow with updatedInput, got %+v", action, out)
+		if out.Decision != "block" {
+			t.Fatalf("transform_action=%q: not blocked: %+v", action, out)
 		}
-		want := map[string]any{"command": "echo [MASKED]", "timeout": float64(5)}
-		if !reflect.DeepEqual(h.UpdatedInput, want) {
-			t.Errorf("updatedInput = %v, want %v", h.UpdatedInput, want)
-		}
+	}
+}
+
+func TestMaskOnApplyPatchAppliesMaskedPatch(t *testing.T) {
+	srv, _ := stubGuard(t, maskedBash())
+	out := invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "PreToolUse",
+		"tool_name":       "apply_patch",
+		"tool_input":      map[string]any{"command": "patch sk-test"},
+	})
+	h := out.HookSpecificOutput
+	want := map[string]any{"command": "echo [MASKED]"}
+	if out.Decision == "block" || h == nil || h.PermissionDecision != "allow" || !reflect.DeepEqual(h.UpdatedInput, want) {
+		t.Fatalf("expected masked patch, got %+v", out)
 	}
 }
 
@@ -62,6 +71,7 @@ func TestMaskWithoutUsablePayloadDeniesToolCall(t *testing.T) {
 		"missing":       nil,
 		"empty command": {"input": " "},
 		"wrong shape":   {"params": "x"},
+		"empty args":    {"params": map[string]any{"arguments": map[string]any{}}},
 	} {
 		srv, _ := stubGuard(t, EvaluateResponse{Status: "transform", TransformedPayload: payload})
 		for _, tool := range []map[string]any{
@@ -74,6 +84,18 @@ func TestMaskWithoutUsablePayloadDeniesToolCall(t *testing.T) {
 				t.Errorf("%s/%v: not blocked: %+v", name, tool["tool_name"], out)
 			}
 		}
+	}
+}
+
+func TestMaskWithNonObjectToolInputDenies(t *testing.T) {
+	srv, _ := stubGuard(t, maskedBash())
+	out := invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "PreToolUse",
+		"tool_name":       "Bash",
+		"tool_input":      "echo sk-test",
+	})
+	if out.Decision != "block" {
+		t.Errorf("not blocked: %+v", out)
 	}
 }
 
