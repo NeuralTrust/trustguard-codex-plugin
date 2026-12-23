@@ -70,8 +70,11 @@ const (
 
 // verdict is the event-agnostic decision derived from an evaluate response.
 type verdict struct {
-	permission    string
-	userMessage   string
+	permission string
+	// userMessage is what the person and the model are told.
+	userMessage string
+	// notice reaches the person only.
+	notice        string
 	fromTransform bool
 	// masked is transformed_payload; only set for a transform verdict.
 	masked map[string]any
@@ -97,7 +100,9 @@ func runHook(stdin io.Reader, stdout io.Writer, cfg Config) error {
 		return json.NewEncoder(stdout).Encode(allowOutput(in))
 	}
 
-	out := decideEvent(cfg, in, hookAttributes(raw))
+	attrs := hookAttributes(raw)
+	stampPluginInfo(attrs, cfg)
+	out := decideEvent(cfg, in, attrs)
 	if err := json.NewEncoder(stdout).Encode(out); err != nil {
 		return fmt.Errorf("write hook output: %w", err)
 	}
@@ -266,7 +271,7 @@ func applyVerdict(cfg Config, res *EvaluateResponse) verdict {
 	case "report":
 		v := verdict{permission: permissionAllow}
 		if cfg.reportNotice() && reason != "" {
-			v.userMessage = "TrustGuard flagged (report-only): " + reason
+			v.notice = "TrustGuard flagged (report-only): " + reason
 		}
 		return v
 	default:
@@ -345,15 +350,7 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 				Reason:   firstNonEmpty(v.userMessage, "TrustGuard blocked this action"),
 			}
 		}
-		out := hookOutput{}
-		if v.userMessage != "" {
-			out.SystemMessage = v.userMessage
-			out.HookSpecificOutput = &hookSpecificOutput{
-				HookEventName:     "UserPromptSubmit",
-				AdditionalContext: v.userMessage,
-			}
-		}
-		return out
+		return continueOutput(in.HookEventName, v)
 
 	case "PreToolUse":
 		if v.permission == permissionDeny && v.fromTransform {
@@ -379,15 +376,7 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 				},
 			}
 		}
-		out := hookOutput{}
-		if v.userMessage != "" {
-			out.SystemMessage = v.userMessage
-			out.HookSpecificOutput = &hookSpecificOutput{
-				HookEventName:     "PreToolUse",
-				AdditionalContext: v.userMessage,
-			}
-		}
-		return out
+		return continueOutput(in.HookEventName, v)
 
 	case "PostToolUse":
 		out := hookOutput{}
@@ -403,6 +392,21 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 
 	default:
 		return hookOutput{}
+	}
+}
+
+// continueOutput lets a prompt or tool call go on. The person and the model get
+// userMessage; without one, the person alone gets notice.
+func continueOutput(event string, v verdict) hookOutput {
+	if v.userMessage == "" {
+		return hookOutput{SystemMessage: v.notice}
+	}
+	return hookOutput{
+		SystemMessage: v.userMessage,
+		HookSpecificOutput: &hookSpecificOutput{
+			HookEventName:     event,
+			AdditionalContext: v.userMessage,
+		},
 	}
 }
 
@@ -455,6 +459,17 @@ func stampToolName(attrs map[string]any, toolName string) {
 		return
 	}
 	attrs["tool"] = map[string]any{"name": toolName}
+}
+
+// stampPluginInfo adds what the plugin itself knows to attributes.codex: its
+// version and, only in CI, ci="true". They replace fields of the event with the
+// same names.
+func stampPluginInfo(attrs map[string]any, cfg Config) {
+	attrs["plugin_version"] = integrationVersion
+	delete(attrs, "ci")
+	if cfg.ci {
+		attrs["ci"] = "true"
+	}
 }
 
 // hookContentFields are the stdin fields that hold what an event is evaluated

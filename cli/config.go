@@ -27,7 +27,8 @@ type Config struct {
 	FailMode string `json:"fail_mode"`
 	// TransformAction is parsed so existing config files load; a mask ignores it.
 	TransformAction string `json:"transform_action"`
-	// ReportNotice attaches a user-visible warning when findings are report-only.
+	// ReportNotice shows the person a warning when findings are report-only. The
+	// model never sees it.
 	ReportNotice *bool `json:"report_notice"`
 	// TimeoutMS bounds each /v1/evaluate call.
 	TimeoutMS int `json:"timeout_ms"`
@@ -51,6 +52,10 @@ type Config struct {
 	// broker setting. Locked fields then refuse user-file and env overrides so
 	// a developer cannot disable or redirect the org firewall.
 	managed bool
+
+	// ci is sent as attributes.codex.ci: the CI variable is a true boolean.
+	// SessionStart has a wider rule of its own: any CI value skips its wait.
+	ci bool
 }
 
 const (
@@ -156,6 +161,8 @@ func applyOverlay(cfg *Config, overlay Config) {
 }
 
 func applyEnv(cfg *Config) {
+	// A CI value that is not a boolean leaves ci false.
+	cfg.ci, _ = strconv.ParseBool(strings.TrimSpace(os.Getenv("CI")))
 	if v := os.Getenv("TRUSTGUARD_DATA_URL"); v != "" && !cfg.managed {
 		cfg.DataURL = v
 	}

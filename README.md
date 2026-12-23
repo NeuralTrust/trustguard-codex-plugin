@@ -96,6 +96,16 @@ Control's **Model** scope: `name`, plus `provider: "openai"` for OpenAI model
 names. Codex does not tell hooks the provider, so any other name is sent
 without one.
 
+`attributes.codex` carries the hook event's own fields, `agent_id` and
+`agent_type` of a subagent included. It leaves out the paths of local
+transcripts and the content (`prompt`, `tool_input`, `tool_response`), which
+travels only in the payload. The plugin adds two:
+
+| Attribute | Value |
+|---|---|
+| `plugin_version` | Version of the `trustguard-codex` binary |
+| `ci` | `"true"` when the `CI` environment variable is true; omitted otherwise |
+
 ### When a masking rule matches
 
 A `transform` verdict carries the masked content, and the original is never forwarded:
@@ -107,6 +117,26 @@ A `transform` verdict carries the masked content, and the original is never forw
 | Tool result | Withheld and flagged as untrusted (Codex cannot replace a result with masked text) |
 
 `transform_action` (`TRUSTGUARD_TRANSFORM_ACTION`) is accepted in config and ignored: a mask is applied where Codex supports it and denied otherwise.
+
+### Failed tools
+
+`PostToolUse` does not say whether the tool failed, so TrustGuard cannot tell a
+failed call from one that worked. Checked with Codex CLI 0.179.0:
+
+| Tool | When it fails |
+|---|---|
+| `Bash` | `PostToolUse` runs with the output only, without the exit code: `true` and `false` look the same |
+| `apply_patch`, MCP | `PostToolUse` does not run, which also happens when the call is blocked |
+
+Codex has no event for a failed tool. The session transcript records exit codes,
+but the plugin does not read it: Codex documents its format as not stable, and
+an ephemeral session has none.
+
+### What Codex is told
+
+Findings that are only reported (Monitor) never reach the model. The person sees
+a warning on prompts and tool calls, unless `report_notice` (`true` by default)
+is `false` in `codex.json`.
 
 ## Repository layout
 
