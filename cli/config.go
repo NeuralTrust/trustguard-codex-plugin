@@ -30,7 +30,8 @@ type Config struct {
 	// Codex does not honour permissionDecision "ask" yet, so ask lets a prompt or
 	// tool call continue with a warning.
 	TransformAction string `json:"transform_action"`
-	// ReportNotice attaches a user-visible warning when findings are report-only.
+	// ReportNotice shows the person a warning when findings are report-only. The
+	// model never sees it.
 	ReportNotice *bool `json:"report_notice"`
 	// TimeoutMS bounds each /v1/evaluate call.
 	TimeoutMS int `json:"timeout_ms"`

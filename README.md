@@ -113,6 +113,12 @@ arguments, so a `transform` verdict follows `transform_action`
 > tool calls that match a masking rule; set `"transform_action": "ask"` to keep
 > the warning. Controls limited to an OpenAI model now apply to Codex.
 
+### What Codex is told
+
+Findings that are only reported (Monitor) never reach the model. The person sees
+a warning on prompts and tool calls, unless `report_notice` (`true` by default)
+is `false` in `codex.json`.
+
 ## Repository layout
 
 | Path | Role |

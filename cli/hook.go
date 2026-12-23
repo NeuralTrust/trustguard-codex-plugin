@@ -68,8 +68,11 @@ const (
 
 // verdict is the event-agnostic decision derived from an evaluate response.
 type verdict struct {
-	permission    string
-	userMessage   string
+	permission string
+	// userMessage is what the person and the model are told.
+	userMessage string
+	// notice reaches the person only.
+	notice        string
 	fromTransform bool
 }
 
@@ -268,7 +271,7 @@ func applyVerdict(cfg Config, res *EvaluateResponse) verdict {
 	case "report":
 		v := verdict{permission: permissionAllow}
 		if cfg.reportNotice() && reason != "" {
-			v.userMessage = "TrustGuard flagged (report-only): " + reason
+			v.notice = "TrustGuard flagged (report-only): " + reason
 		}
 		return v
 	default:
@@ -347,15 +350,7 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 				Reason:   firstNonEmpty(v.userMessage, "TrustGuard blocked this action"),
 			}
 		}
-		out := hookOutput{}
-		if v.userMessage != "" {
-			out.SystemMessage = v.userMessage
-			out.HookSpecificOutput = &hookSpecificOutput{
-				HookEventName:     "UserPromptSubmit",
-				AdditionalContext: v.userMessage,
-			}
-		}
-		return out
+		return continueOutput(in.HookEventName, v)
 
 	case "PreToolUse":
 		// Codex does not honour permissionDecision:"ask" yet — it fails the
@@ -371,15 +366,7 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 				},
 			}
 		}
-		out := hookOutput{}
-		if v.userMessage != "" {
-			out.SystemMessage = v.userMessage
-			out.HookSpecificOutput = &hookSpecificOutput{
-				HookEventName:     "PreToolUse",
-				AdditionalContext: v.userMessage,
-			}
-		}
-		return out
+		return continueOutput(in.HookEventName, v)
 
 	case "PostToolUse":
 		out := hookOutput{}
@@ -395,6 +382,21 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 
 	default:
 		return hookOutput{}
+	}
+}
+
+// continueOutput lets a prompt or tool call go on. The person and the model get
+// userMessage; without one, the person alone gets notice.
+func continueOutput(event string, v verdict) hookOutput {
+	if v.userMessage == "" {
+		return hookOutput{SystemMessage: v.notice}
+	}
+	return hookOutput{
+		SystemMessage: v.userMessage,
+		HookSpecificOutput: &hookSpecificOutput{
+			HookEventName:     event,
+			AdditionalContext: v.userMessage,
+		},
 	}
 }
 
