@@ -25,10 +25,7 @@ type Config struct {
 	// FailMode decides the verdict when TrustGuard is unreachable or errors:
 	// "open" allows, "closed" denies.
 	FailMode string `json:"fail_mode"`
-	// TransformAction maps a `transform` verdict (DLP found PII/secrets; this
-	// hook does not rewrite content): "deny" (default), "ask" or "allow".
-	// Codex does not honour permissionDecision "ask" yet, so ask lets a prompt or
-	// tool call continue with a warning.
+	// TransformAction is parsed so existing config files load; a mask ignores it.
 	TransformAction string `json:"transform_action"`
 	// ReportNotice attaches a user-visible warning when findings are report-only.
 	ReportNotice *bool `json:"report_notice"`
@@ -37,7 +34,7 @@ type Config struct {
 	// MaxContentBytes truncates tool content sent to the guard.
 	MaxContentBytes int `json:"max_content_bytes"`
 	// ConsumerID is set only by MDM / TRUSTGUARD_CONSUMER_ID. When empty the
-	// evaluate request omits consumer_id; the account email still travels in
+	// evaluate request omits consumer_id; the account email travels in
 	// attributes.user.email.
 	ConsumerID string `json:"consumer_id"`
 	// Events disables individual hook events, e.g. {"PostToolUse": false}.
@@ -99,7 +96,7 @@ func systemConfigPath() string {
 //   - Managed (enterprise): the MDM system file carries an api_key or a
 //     broker setting. The key, its data_url, fail_mode and the broker settings
 //     are locked — user file and env cannot replace them. Soft prefs (timeout,
-//     transform_action, events, consumer_id) still layer normally.
+//     transform_action, events, consumer_id) layer normally.
 //   - Local / BYO: no managed key. User file then env win, as before.
 func loadConfig() Config {
 	cfg := Config{}

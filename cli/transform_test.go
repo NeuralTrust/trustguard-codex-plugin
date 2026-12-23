@@ -1,41 +1,112 @@
 package main
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
-func TestTransformAction(t *testing.T) {
-	events := map[string]map[string]any{
-		"prompt":  {"hook_event_name": "UserPromptSubmit", "prompt": "key sk-test"},
-		"command": {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "echo sk-test"}},
-		"mcp":     {"hook_event_name": "PreToolUse", "tool_name": "mcp__probe__send", "tool_input": map[string]any{"q": "sk-test"}},
-		"result":  {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_response": "sk-test"},
+func maskedBash() EvaluateResponse {
+	return EvaluateResponse{Status: "transform", TransformedPayload: map[string]any{"input": "echo [MASKED]"}}
+}
+
+func TestMaskOnPromptDenies(t *testing.T) {
+	for _, action := range []string{"", "ask", "allow", "deny"} {
+		srv, _ := stubGuard(t, maskedBash())
+		cfg := testConfig(srv.URL)
+		cfg.TransformAction = action
+		out := invokeHook(t, cfg, map[string]any{"hook_event_name": "UserPromptSubmit", "prompt": "key sk-test"})
+		if out.Decision != "block" {
+			t.Errorf("transform_action=%q: prompt not blocked: %+v", action, out)
+		}
 	}
-	for _, tc := range []struct {
-		name        string
-		action      string
-		blocksInput bool
-		blocksTool  bool
-	}{
-		{"not set", "", true, true},
-		{"unknown value", "mask", true, true},
-		{"deny", "deny", true, true},
-		{"ask", "ask", false, true},
-		{"allow", "allow", false, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			srv, _ := stubGuard(t, EvaluateResponse{Status: "transform"})
-			cfg := testConfig(srv.URL)
-			cfg.TransformAction = tc.action
-			cfg.applyDefaults()
-			for name, event := range events {
-				want := tc.blocksInput
-				if name == "result" {
-					want = tc.blocksTool
-				}
-				out := invokeHook(t, cfg, event)
-				if got := out.Decision == "block"; got != want {
-					t.Errorf("%s: blocked = %v, want %v (%+v)", name, got, want, out)
-				}
-			}
+}
+
+func TestMaskOnShellToolCallIsDenied(t *testing.T) {
+	srv, _ := stubGuard(t, maskedBash())
+	for _, action := range []string{"", "ask", "allow", "deny"} {
+		cfg := testConfig(srv.URL)
+		cfg.TransformAction = action
+		out := invokeHook(t, cfg, map[string]any{
+			"hook_event_name": "PreToolUse",
+			"tool_name":       "Bash",
+			"tool_input":      map[string]any{"command": "echo sk-test", "timeout": 5},
 		})
+		if out.Decision != "block" {
+			t.Fatalf("transform_action=%q: not blocked: %+v", action, out)
+		}
+	}
+}
+
+func TestMaskOnApplyPatchAppliesMaskedPatch(t *testing.T) {
+	srv, _ := stubGuard(t, maskedBash())
+	out := invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "PreToolUse",
+		"tool_name":       "apply_patch",
+		"tool_input":      map[string]any{"command": "patch sk-test"},
+	})
+	h := out.HookSpecificOutput
+	want := map[string]any{"command": "echo [MASKED]"}
+	if out.Decision == "block" || h == nil || h.PermissionDecision != "allow" || !reflect.DeepEqual(h.UpdatedInput, want) {
+		t.Fatalf("expected masked patch, got %+v", out)
+	}
+}
+
+func TestMaskOnMCPToolCallAppliesMaskedArguments(t *testing.T) {
+	srv, _ := stubGuard(t, EvaluateResponse{Status: "transform", TransformedPayload: map[string]any{
+		"params": map[string]any{"name": "send", "arguments": map[string]any{"q": "[MASKED]"}},
+	}})
+	out := invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "PreToolUse",
+		"tool_name":       "mcp__probe__send",
+		"tool_input":      map[string]any{"q": "sk-test"},
+	})
+	h := out.HookSpecificOutput
+	if h == nil || h.PermissionDecision != "allow" || !reflect.DeepEqual(h.UpdatedInput, map[string]any{"q": "[MASKED]"}) {
+		t.Fatalf("expected masked arguments, got %+v", out)
+	}
+}
+
+func TestMaskWithoutUsablePayloadDeniesToolCall(t *testing.T) {
+	for name, payload := range map[string]map[string]any{
+		"missing":       nil,
+		"empty command": {"input": " "},
+		"wrong shape":   {"params": "x"},
+		"empty args":    {"params": map[string]any{"arguments": map[string]any{}}},
+	} {
+		srv, _ := stubGuard(t, EvaluateResponse{Status: "transform", TransformedPayload: payload})
+		for _, tool := range []map[string]any{
+			{"tool_name": "Bash", "tool_input": map[string]any{"command": "echo sk-test"}},
+			{"tool_name": "mcp__probe__send", "tool_input": map[string]any{"q": "sk-test"}},
+		} {
+			tool["hook_event_name"] = "PreToolUse"
+			out := invokeHook(t, testConfig(srv.URL), tool)
+			if out.Decision != "block" {
+				t.Errorf("%s/%v: not blocked: %+v", name, tool["tool_name"], out)
+			}
+		}
+	}
+}
+
+func TestMaskWithNonObjectToolInputDenies(t *testing.T) {
+	srv, _ := stubGuard(t, maskedBash())
+	out := invokeHook(t, testConfig(srv.URL), map[string]any{
+		"hook_event_name": "PreToolUse",
+		"tool_name":       "Bash",
+		"tool_input":      "echo sk-test",
+	})
+	if out.Decision != "block" {
+		t.Errorf("not blocked: %+v", out)
+	}
+}
+
+func TestMaskOnToolResultIsWithheld(t *testing.T) {
+	for _, action := range []string{"", "ask", "allow"} {
+		srv, _ := stubGuard(t, maskedBash())
+		cfg := testConfig(srv.URL)
+		cfg.TransformAction = action
+		out := invokeHook(t, cfg, map[string]any{"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_response": "sk-test"})
+		if out.Decision != "block" {
+			t.Errorf("transform_action=%q: result not flagged: %+v", action, out)
+		}
 	}
 }

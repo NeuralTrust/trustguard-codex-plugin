@@ -98,20 +98,15 @@ without one.
 
 ### When a masking rule matches
 
-Codex cannot replace a prompt, and this plugin does not rewrite tool
-arguments, so a `transform` verdict follows `transform_action`
-(`TRUSTGUARD_TRANSFORM_ACTION`):
+A `transform` verdict carries the masked content, and the original is never forwarded:
 
-| `transform_action` | Prompt or tool call | Tool result |
-|---|---|---|
-| `deny` (default) | Blocked | Withheld |
-| `ask` | Continues with a warning | Withheld |
-| `allow` | Continues with a warning | Reaches the model |
+| Surface | Result |
+|---|---|
+| Prompt | Blocked (Codex cannot rewrite a prompt) |
+| Tool call | MCP and file tools: masked input applied (`updatedInput`); shell commands: denied. Denied too if TrustGuard returns no usable masked content |
+| Tool result | Withheld and flagged as untrusted (Codex cannot replace a result with masked text) |
 
-> **Behaviour changes for existing installations:** `transform_action` used to
-> default to `ask`. An installation that does not set it now blocks prompts and
-> tool calls that match a masking rule; set `"transform_action": "ask"` to keep
-> the warning. Controls limited to an OpenAI model now apply to Codex.
+`transform_action` (`TRUSTGUARD_TRANSFORM_ACTION`) is accepted in config and ignored: a mask is applied where Codex supports it and denied otherwise.
 
 ## Repository layout
 
