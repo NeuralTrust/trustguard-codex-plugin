@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,6 +94,31 @@ func TestMonitorTellsTheModelNothing(t *testing.T) {
 				t.Fatalf("notice = %q, want %q", out.SystemMessage, tc.wantNotice)
 			}
 		})
+	}
+}
+
+// Codex fails a PreToolUse hook that answers continue:false and runs the tool,
+// so stop_agent must leave the deny as it is.
+func TestStopAgentIsIgnored(t *testing.T) {
+	assertRawDeny(t, `{"status":"block","stop_agent":true,"findings":[{"outcome":{"action":"block"},"evidence":{"reason":"matched"}}]}`)
+}
+
+// assertRawDeny checks the exact deny of a tool call.
+// response is raw JSON to pin TrustGuard's wire names.
+func assertRawDeny(t *testing.T, response string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, response)
+	}))
+	t.Cleanup(srv.Close)
+	var out bytes.Buffer
+	in := strings.NewReader(`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"false"}}`)
+	if err := runHook(in, &out, testConfig(srv.URL)); err != nil {
+		t.Fatalf("runHook: %v", err)
+	}
+	const want = `{"decision":"block","reason":"TrustGuard blocked this action","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TrustGuard blocked this action"}}`
+	if got := strings.TrimSpace(out.String()); got != want {
+		t.Fatalf("output = %s, want %s", got, want)
 	}
 }
 
