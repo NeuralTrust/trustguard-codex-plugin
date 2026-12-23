@@ -342,11 +342,15 @@ func printsBlank(r rune) bool {
 
 // findingLabel names the finding that weighed most: its gate, or its signal and
 // detector.
+// Controls that did not run found nothing and are skipped.
 func findingLabel(findings []Finding) string {
 	var best *Finding
 	bestScore := -1.0
 	for i := range findings {
 		f := &findings[i]
+		if f.NotExecuted {
+			continue
+		}
 		score := 0.0
 		if f.Signal != nil {
 			score = f.Signal.Confidence

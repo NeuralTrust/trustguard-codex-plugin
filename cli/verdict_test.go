@@ -350,3 +350,25 @@ func isolateConfig(t *testing.T) {
 	t.Setenv("TRUSTGUARD_BROKER", "off")
 	t.Setenv("TRUSTGUARD_TIMEOUT_MS", "")
 }
+
+func TestTheLabelSkipsControlsThatDidNotRun(t *testing.T) {
+	finding := func(plugin string, confidence float64, notExecuted bool) Finding {
+		return Finding{
+			Source:      FindingSource{Kind: "control", Plugin: plugin},
+			Signal:      &FindingSignal{Type: "pii", Confidence: confidence},
+			Outcome:     &FindingOutcome{Action: "transform"},
+			NotExecuted: notExecuted,
+		}
+	}
+	notRun, ran := finding("did_not_run", 0.9, true), finding("ran", 0.5, false)
+	if got := findingLabel([]Finding{notRun, ran}); got != "pii (ran)" {
+		t.Errorf("label = %q, want the control that ran", got)
+	}
+	if got := findingLabel([]Finding{notRun}); got != "" {
+		t.Errorf("label = %q, want none", got)
+	}
+	v := applyVerdict(testConfig("http://unused"), &EvaluateResponse{Status: "report", Findings: []Finding{notRun}})
+	if v.notice != "" {
+		t.Errorf("nothing was flagged, got %q", v.notice)
+	}
+}
