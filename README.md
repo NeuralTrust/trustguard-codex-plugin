@@ -96,6 +96,16 @@ Control's **Model** scope: `name`, plus `provider: "openai"` for OpenAI model
 names. Codex does not tell hooks the provider, so any other name is sent
 without one.
 
+`attributes.codex` carries the hook event's own fields, `agent_id` and
+`agent_type` of a subagent included. It leaves out the paths of local
+transcripts and the content (`prompt`, `tool_input`, `tool_response`), which
+travels only in the payload. The plugin adds two:
+
+| Attribute | Value |
+|---|---|
+| `plugin_version` | Version of the `trustguard-codex` binary |
+| `ci` | `"true"` when the `CI` environment variable is true; omitted otherwise |
+
 ### When a masking rule matches
 
 Codex cannot replace a prompt, and this plugin does not rewrite tool

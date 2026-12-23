@@ -55,6 +55,10 @@ type Config struct {
 	// broker setting. Locked fields then refuse user-file and env overrides so
 	// a developer cannot disable or redirect the org firewall.
 	managed bool
+
+	// ci is sent as attributes.codex.ci: the CI variable is a true boolean.
+	// SessionStart has a wider rule of its own: any CI value skips its wait.
+	ci bool
 }
 
 const (
@@ -160,6 +164,8 @@ func applyOverlay(cfg *Config, overlay Config) {
 }
 
 func applyEnv(cfg *Config) {
+	// A CI value that is not a boolean leaves ci false.
+	cfg.ci, _ = strconv.ParseBool(strings.TrimSpace(os.Getenv("CI")))
 	if v := os.Getenv("TRUSTGUARD_DATA_URL"); v != "" && !cfg.managed {
 		cfg.DataURL = v
 	}

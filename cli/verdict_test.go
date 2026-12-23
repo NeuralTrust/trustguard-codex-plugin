@@ -1,6 +1,12 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 const controlReason = "the rule matched the tool call Bash, past its limit of 5 per hour"
 
@@ -86,4 +92,80 @@ func TestMonitorTellsTheModelNothing(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestEvaluateStampsPluginInfoAndAgent(t *testing.T) {
+	isolateConfig(t)
+	cases := []struct {
+		ci   string
+		want any
+	}{
+		{"true", "true"},
+		{"TRUE", "true"},
+		{"1", "true"},
+		{" true ", "true"},
+		{"false", nil},
+		{"0", nil},
+		{"", nil},
+		{"not-a-bool", nil},
+	}
+	for _, tc := range cases {
+		t.Run("CI="+tc.ci, func(t *testing.T) {
+			t.Setenv("CI", tc.ci)
+			srv, captured := stubGuard(t, EvaluateResponse{Status: "allow"})
+			t.Setenv("TRUSTGUARD_DATA_URL", srv.URL)
+			in := bashPreToolUse()
+			in["agent_id"] = "agent-1"
+			in["agent_type"] = "default"
+			in["plugin_version"] = "9.9.9"
+			in["ci"] = "from the event"
+			_ = invokeHook(t, loadConfig(), in)
+
+			codex := hookAttr(t, captured, "codex")
+			if codex["plugin_version"] != integrationVersion {
+				t.Errorf("plugin_version = %v, want %s", codex["plugin_version"], integrationVersion)
+			}
+			if codex["ci"] != tc.want {
+				t.Errorf("ci = %v, want %v", codex["ci"], tc.want)
+			}
+			if codex["agent_id"] != "agent-1" || codex["agent_type"] != "default" {
+				t.Errorf("a subagent's agent_id and agent_type must be kept, got %v", codex)
+			}
+		})
+	}
+}
+
+func TestManagedConfigKeepsCI(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("CI", "true")
+	if err := os.WriteFile(os.Getenv("TRUSTGUARD_CODEX_SYSTEM_CONFIG"), []byte(`{"api_key":"tgk_managed"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if cfg := loadConfig(); !cfg.managed || !cfg.ci {
+		t.Fatalf("managed = %v, ci = %v, want both true", cfg.managed, cfg.ci)
+	}
+}
+
+// A null event has no fields, and the plugin still stamps its own.
+func TestNullEventIsAllowed(t *testing.T) {
+	var out bytes.Buffer
+	if err := runHook(strings.NewReader("null"), &out, testConfig("http://127.0.0.1:1")); err != nil {
+		t.Fatalf("runHook: %v", err)
+	}
+	if got := strings.TrimSpace(out.String()); got != "{}" {
+		t.Fatalf("output = %s, want {}", got)
+	}
+}
+
+// isolateConfig keeps this machine's own TrustGuard and Codex setup out of
+// loadConfig.
+func isolateConfig(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("TRUSTGUARD_CODEX_SYSTEM_CONFIG", filepath.Join(dir, "system.json"))
+	t.Setenv("TRUSTGUARD_CODEX_CONFIG", filepath.Join(dir, "user.json"))
+	t.Setenv("CODEX_HOME", dir)
+	t.Setenv("TRUSTGUARD_API_KEY", "tgk_test")
+	t.Setenv("TRUSTGUARD_BROKER", "off")
+	t.Setenv("TRUSTGUARD_TIMEOUT_MS", "")
 }

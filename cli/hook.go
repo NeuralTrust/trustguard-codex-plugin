@@ -96,7 +96,9 @@ func runHook(stdin io.Reader, stdout io.Writer, cfg Config) error {
 		return json.NewEncoder(stdout).Encode(allowOutput(in))
 	}
 
-	out := decideEvent(cfg, in, hookAttributes(raw))
+	attrs := hookAttributes(raw)
+	stampPluginInfo(attrs, cfg)
+	out := decideEvent(cfg, in, attrs)
 	if err := json.NewEncoder(stdout).Encode(out); err != nil {
 		return fmt.Errorf("write hook output: %w", err)
 	}
@@ -425,6 +427,17 @@ func stampToolName(attrs map[string]any, toolName string) {
 		return
 	}
 	attrs["tool"] = map[string]any{"name": toolName}
+}
+
+// stampPluginInfo adds what the plugin itself knows to attributes.codex: its
+// version and, only in CI, ci="true". They replace fields of the event with the
+// same names.
+func stampPluginInfo(attrs map[string]any, cfg Config) {
+	attrs["plugin_version"] = integrationVersion
+	delete(attrs, "ci")
+	if cfg.ci {
+		attrs["ci"] = "true"
+	}
 }
 
 // hookContentFields are the stdin fields that hold what an event is evaluated
