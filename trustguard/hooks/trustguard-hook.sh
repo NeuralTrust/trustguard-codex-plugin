@@ -17,12 +17,12 @@ BASE_URL="${TRUSTGUARD_CODEX_DOWNLOAD_BASE:-https://github.com/NeuralTrust/trust
 BIN_DIR="${TRUSTGUARD_CODEX_BIN_DIR:-${HOME:-}/.trustguard/bin}"
 
 # Per-platform SHA-256 of the release binaries (filled per release).
-SHA256_darwin_amd64="111085df04012015b72ff11949cbdad213fc0038dbfa5ad969ccebcfa303f805"
-SHA256_darwin_arm64="51010bd8c0490c7d6a2a6cb9624149fd2fd7f0ad7263a4ba4ba47f19c500c8ed"
-SHA256_linux_amd64="7825ac78f07606ec9ae7e22c7af7422abf0a1da0b9acfce94a0cb058cd160e1c"
-SHA256_linux_arm64="a1153336c7c0c47540e64c825537bcc0792ea440bbffa7d7b8d1c775b590cd8d"
-SHA256_windows_amd64="188cf61925da6f35a433d8e633aaf1fd7290aa2edf91129e8a0751f2430311c0"
-SHA256_windows_arm64="1e25f8a344a7609e1726380e45ff2271682b8bd624dccaf6e2d88184a054105d"
+SHA256_darwin_amd64="e1ff0c04036e841c6e2586b4bb8a891827a8c144f86baaea12f2a3a5970e28f3"
+SHA256_darwin_arm64="2f257a6166626fe518efe954fc8d55e59d2506a2b51926b97d56f0c9e0c64028"
+SHA256_linux_amd64="b5dae7fb7ec47514d515cc63ed7072a34ea99957ec16b12aa41635035a032a51"
+SHA256_linux_arm64="e3b1cbe078a62c137bda5358bf8130442ef05f3eae7168ec294a76e6659892a8"
+SHA256_windows_amd64="9a2bd450d9d9097697eeaaf386ff7b35ba569bfa733fdb3160e5b1e4bcf586dd"
+SHA256_windows_arm64="3fbc24cc4a54ddde8c16342fe656d5635c09725b93d09c6f459ed6903ce03f11"
 
 # json_field FILE KEY prints the first string value of KEY in FILE, or nothing.
 # Keys must be flat, lowercase and unique (the files are machine-written).
