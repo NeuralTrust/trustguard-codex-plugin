@@ -123,6 +123,20 @@ arguments, so a `transform` verdict follows `transform_action`
 > tool calls that match a masking rule; set `"transform_action": "ask"` to keep
 > the warning. Controls limited to an OpenAI model now apply to Codex.
 
+### Failed tools
+
+`PostToolUse` does not say whether the tool failed, so TrustGuard cannot tell a
+failed call from one that worked. Checked with Codex CLI 0.179.0:
+
+| Tool | When it fails |
+|---|---|
+| `Bash` | `PostToolUse` runs with the output only, without the exit code: `true` and `false` look the same |
+| `apply_patch`, MCP | `PostToolUse` does not run, which also happens when the call is blocked |
+
+Codex has no event for a failed tool. The session transcript records exit codes,
+but the plugin does not read it: Codex documents its format as not stable, and
+an ephemeral session has none.
+
 ### What Codex is told
 
 Findings that are only reported (Monitor) never reach the model. The person sees
