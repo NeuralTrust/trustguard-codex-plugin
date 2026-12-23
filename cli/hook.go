@@ -56,6 +56,8 @@ type hookSpecificOutput struct {
 	PermissionDecision       string `json:"permissionDecision,omitempty"`
 	PermissionDecisionReason string `json:"permissionDecisionReason,omitempty"`
 	AdditionalContext        string `json:"additionalContext,omitempty"`
+	// UpdatedInput replaces the tool arguments; Codex accepts it only with permissionDecision "allow".
+	UpdatedInput map[string]any `json:"updatedInput,omitempty"`
 }
 
 const (
@@ -71,6 +73,8 @@ type verdict struct {
 	permission    string
 	userMessage   string
 	fromTransform bool
+	// masked is transformed_payload; only set for a transform verdict.
+	masked map[string]any
 }
 
 func runHook(stdin io.Reader, stdout io.Writer, cfg Config) error {
@@ -255,14 +259,8 @@ func applyVerdict(cfg Config, res *EvaluateResponse) verdict {
 		if reason != "" {
 			msg = "TrustGuard detected sensitive data: " + reason
 		}
-		permission := permissionDeny
-		switch cfg.TransformAction {
-		case "ask":
-			permission = permissionAsk
-		case "allow":
-			permission = permissionAllow
-		}
-		return verdict{permission: permission, userMessage: msg, fromTransform: true}
+		// A mask is applied where the hook can rewrite, otherwise denied; never forwarded as is.
+		return verdict{permission: permissionDeny, userMessage: msg, fromTransform: true, masked: res.TransformedPayload}
 	case "ask":
 		return verdict{permission: permissionAsk, userMessage: askApprovalMessage}
 	case "report":
@@ -360,6 +358,18 @@ func toHookOutput(in hookInput, v verdict) hookOutput {
 	case "PreToolUse":
 		// Codex does not honour permissionDecision:"ask" yet — it fails the
 		// hook and continues — so ask collapses to allow + context.
+		if v.permission == permissionDeny && v.fromTransform {
+			if input, ok := maskedToolInput(in, v.masked); ok {
+				return hookOutput{
+					SystemMessage: v.userMessage,
+					HookSpecificOutput: &hookSpecificOutput{
+						HookEventName:      "PreToolUse",
+						PermissionDecision: permissionAllow,
+						UpdatedInput:       input,
+					},
+				}
+			}
+		}
 		if v.permission == permissionDeny {
 			return hookOutput{
 				Decision: "block",
@@ -408,7 +418,25 @@ func firstNonEmpty(values ...string) string {
 }
 
 func postToolUntrusted(v verdict) bool {
-	return v.permission == permissionDeny || (v.permission == permissionAsk && v.fromTransform)
+	return v.permission == permissionDeny
+}
+
+// maskedToolInput converts transformed_payload back to the tool's input shape:
+// the masked command for shell tools, the masked arguments for MCP tools.
+func maskedToolInput(in hookInput, masked map[string]any) (map[string]any, bool) {
+	if shellCommand(in) != "" {
+		cmd, _ := masked["input"].(string)
+		if strings.TrimSpace(cmd) == "" {
+			return nil, false
+		}
+		input := map[string]any{}
+		_ = json.Unmarshal(in.ToolInput, &input)
+		input["command"] = cmd
+		return input, true
+	}
+	params, _ := masked["params"].(map[string]any)
+	args, ok := params["arguments"].(map[string]any)
+	return args, ok
 }
 
 func stampUserEmail(attrs map[string]any, email string) {
