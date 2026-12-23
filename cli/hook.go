@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -430,15 +431,18 @@ func stampToolName(attrs map[string]any, toolName string) {
 // sent, unclipped, and no detector reads attributes, so DLP would never mask it.
 var hookContentFields = []string{"prompt", "tool_input", "tool_response"}
 
+// hookLocalFields are paths of Codex's own files. They carry the person's user name and nothing reads them.
+var hookLocalFields = []string{"transcript_path", "agent_transcript_path"}
+
 // hookAttributes is the stdin JSON as a map so every field Codex sent
 // (including ones this binary does not decode) travels in attributes.codex,
-// except the content fields, which travel in the payload.
+// except the content fields, which travel in the payload, and hookLocalFields.
 func hookAttributes(raw json.RawMessage) map[string]any {
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
 		return map[string]any{}
 	}
-	for _, field := range hookContentFields {
+	for _, field := range slices.Concat(hookContentFields, hookLocalFields) {
 		delete(m, field)
 	}
 	return m
