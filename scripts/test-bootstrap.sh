@@ -55,6 +55,13 @@ expect "managed open ignores env closed" "$allow" \
   "$(boot_run TRUSTGUARD_CODEX_SYSTEM_CONFIG="$tmp/managed-open.json" TRUSTGUARD_FAIL_MODE=closed)"
 expect "empty HOME and closed env denies" "$deny" "$(boot_run HOME= TRUSTGUARD_FAIL_MODE=closed TRUSTGUARD_CODEX_CONFIG=)"
 
+# An unset HOME must not abort the script under set -u: closed still denies.
+expect "unset HOME and closed env denies" "$deny" \
+  "$(printf '{"hook_event_name":"PreToolUse"}' | env -i PATH="/usr/bin:/bin" TRUSTGUARD_FAIL_MODE=closed \
+      TRUSTGUARD_CODEX_DOWNLOAD_BASE="http://127.0.0.1:9" \
+      TRUSTGUARD_CODEX_SYSTEM_CONFIG="$tmp/none-system.json" TRUSTGUARD_CODEX_CONFIG= \
+      /bin/sh "$boot" 2>/dev/null)"
+
 : > "$tmp/not-a-dir"
 expect "closed denies when the bin dir cannot be created" "$deny" \
   "$(boot_run TRUSTGUARD_FAIL_MODE=closed TRUSTGUARD_CODEX_BIN_DIR="$tmp/not-a-dir/bin")"

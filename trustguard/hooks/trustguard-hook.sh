@@ -14,7 +14,7 @@ set -u
 
 VERSION="0.1.6"
 BASE_URL="${TRUSTGUARD_CODEX_DOWNLOAD_BASE:-https://github.com/NeuralTrust/trustguard-codex-plugin/releases/download}"
-BIN_DIR="${TRUSTGUARD_CODEX_BIN_DIR:-$HOME/.trustguard/bin}"
+BIN_DIR="${TRUSTGUARD_CODEX_BIN_DIR:-${HOME:-}/.trustguard/bin}"
 
 # Per-platform SHA-256 of the release binaries (filled per release).
 SHA256_darwin_amd64="eff7f09d6a4b0c42cd1689e4c96744a56ad9c751f9265cc1c54904865271aa3b"
@@ -25,6 +25,7 @@ SHA256_windows_amd64="262ac81c235570c641c573b8205daab1047359ffd1543b021b631c0a0c
 SHA256_windows_arm64="3d82a0e37aa3a640a9042c37013e20351cdfd9643e58a12133b7da85d9f25f12"
 
 # json_field FILE KEY prints the first string value of KEY in FILE, or nothing.
+# Keys must be flat, lowercase and unique (the files are machine-written).
 json_field() {
     [ -r "$1" ] || return 0
     grep -o "\"$2\"[[:space:]]*:[[:space:]]*\"[^\"]*\"" "$1" 2>/dev/null | head -n 1 |
