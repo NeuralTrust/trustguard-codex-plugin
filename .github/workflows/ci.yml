@@ -37,3 +37,6 @@ jobs:
         run: |
           sh -n trustguard/hooks/trustguard-hook.sh
           sh trustguard/hooks/trustguard-hook.cmd
+
+      - name: Bootstrap fail_mode
+        run: scripts/test-bootstrap.sh
