@@ -41,6 +41,9 @@ type Finding struct {
 	Signal   *FindingSignal  `json:"signal,omitempty"`
 	Outcome  *FindingOutcome `json:"outcome,omitempty"`
 	Evidence map[string]any  `json:"evidence,omitempty"`
+	// NotExecuted marks a control that did not run; its evidence.reason is an
+	// internal code, not text for people.
+	NotExecuted bool `json:"not_executed,omitempty"`
 }
 
 type FindingSource struct {
