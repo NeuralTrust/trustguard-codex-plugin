@@ -136,7 +136,7 @@ an ephemeral session has none.
 
 | TrustGuard answers | The person and the model see |
 |---|---|
-| `block` | `TrustGuard blocked this action: <reason>`, with the reason TrustGuard gives (`evidence.reason` of the finding that decided), or `TrustGuard blocked this action` when it gives none. On a tool result, also an instruction to treat it as untrusted |
+| `block` | `TrustGuard blocked this action: <reason>`, with the reason TrustGuard gives (`evidence.public_reason` of the finding that decided), or `TrustGuard blocked this action` when it gives none. On a tool result, `TrustGuard blocked this tool result: <reason>`, that the call was already made, and an instruction to treat the result as untrusted |
 | `ask` | `TrustGuard needs your approval: <reason>`, or `A TrustGuard policy needs your approval to continue.` when it gives none, on prompts and tool calls. Nothing on a tool result |
 | `transform` | That sensitive data was detected, and by which control or detector. On a tool call that runs with the masked input, only the person sees it. On a tool result, also the instruction to treat it as untrusted |
 | `report` (Monitor) | The model sees nothing. The person sees a warning on prompts and tool calls, unless `"report_notice": false` |
@@ -145,10 +145,9 @@ an ephemeral session has none.
 A blocked prompt never reaches the model, whether `block` or `transform`
 blocked it, so only the person sees the text.
 
-The reason is kept to one printable line of at most 1 KiB. It can name the
-Control or the asset that blocked. Self-hosted TrustGuard older than v0.51.1
-does not mark the controls that did not run, so their internal code can show as
-the reason.
+The reason is kept to one printable line of at most 1 KiB. A
+TrustGuard that does not send `evidence.public_reason` yet gets the texts without
+a reason.
 
 `report_notice` (`true` by default) is set in `codex.json`.
 
