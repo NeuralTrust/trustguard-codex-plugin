@@ -329,8 +329,8 @@ func TestFailClosedDenies(t *testing.T) {
 		"prompt":          "hello",
 		"session_id":      "thr_1",
 	})
-	if out.Decision != "block" {
-		t.Fatalf("expected fail-closed block, got %+v", out)
+	if out.Decision != "block" || out.Reason != "TrustGuard is unreachable and fail_mode is closed; action denied." {
+		t.Fatalf("expected fail-closed block with its reason, got %+v", out)
 	}
 }
 
