@@ -12,17 +12,17 @@
 # The VERSION and SHA256_* table are updated per release.
 set -u
 
-VERSION="0.1.8"
+VERSION="0.1.9"
 BASE_URL="${TRUSTGUARD_CODEX_DOWNLOAD_BASE:-https://github.com/NeuralTrust/trustguard-codex-plugin/releases/download}"
 BIN_DIR="${TRUSTGUARD_CODEX_BIN_DIR:-${HOME:-}/.trustguard/bin}"
 
 # Per-platform SHA-256 of the release binaries (filled per release).
-SHA256_darwin_amd64="9df77ff6580b9d5a94b51485cfe7f63ee68e474c2b14dd782566219f2a6ccaf5"
-SHA256_darwin_arm64="a1fe0d71a96ca392d7d77897f5d1ec8536eac314ff62d1061e94266e6f5fa132"
-SHA256_linux_amd64="ba5fd9134a149b151c106b83c3cc82bf404588ef181e469260554d9e71cd5a6b"
-SHA256_linux_arm64="0034374de37ee307a14ace44634dab8fdbbe70710ded0eee479df234c7291717"
-SHA256_windows_amd64="cbe750d7986f15a56aea7ae3d300260901a5e09fe8208462753d0907bdf16c7f"
-SHA256_windows_arm64="f12be9a5badb7376cf7033ec2a3925276d26aaa63363c77e4693bc9ae34194d9"
+SHA256_darwin_amd64="657959a65c188d5e21c448ee35d34be7b3e2374d19429aa64a56f8d17bf5295f"
+SHA256_darwin_arm64="6e49998722c7149df023d3cb8056500ca6a334725f91b13580398d84c1da4694"
+SHA256_linux_amd64="f7368f28beca2ba3765430bf345d07746484115c19fda0ff0fadf10445f19310"
+SHA256_linux_arm64="f536cd3ededcd93d1232a6fadbe22578806af2759c7b3f20010d6bd6e666f2bb"
+SHA256_windows_amd64="3a2d8d7ef232a5b15d35406ef45ab1555e090fae4804ab9084702f918919a3cf"
+SHA256_windows_arm64="caf1d79333fb93ddf83c6e27f1b3ab14924263ee067bc0406455aaf0d0710415"
 
 # json_field FILE KEY prints the first string value of KEY in FILE, or nothing.
 # Keys must be flat, lowercase and unique (the files are machine-written).

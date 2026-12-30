@@ -9,11 +9,11 @@
 
 param([switch]$InstallOnly)
 
-$Version = '0.1.8'
+$Version = '0.1.9'
 
 $Sha256 = @{
-    'amd64' = 'cbe750d7986f15a56aea7ae3d300260901a5e09fe8208462753d0907bdf16c7f'
-    'arm64' = 'f12be9a5badb7376cf7033ec2a3925276d26aaa63363c77e4693bc9ae34194d9'
+    'amd64' = '3a2d8d7ef232a5b15d35406ef45ab1555e090fae4804ab9084702f918919a3cf'
+    'arm64' = 'caf1d79333fb93ddf83c6e27f1b3ab14924263ee067bc0406455aaf0d0710415'
 }
 
 $Stdin = if ($InstallOnly) { $null } else { [Console]::In.ReadLine() }
